@@ -1730,7 +1730,7 @@ function refreshWeightTable() {
         '<td data-label="体重"><strong>' + w.value + '</strong></td>' +
         '<td data-label="较孕前">' + (pre ? '+' + (w.value - pre).toFixed(1) : '--') + '</td>' +
         '<td data-label="评估">' + (rec ? getWeightStatusLabel(status) : '--') + '</td>' +
-        '<td data-label="操作"><button class="btn btn-sm btn-danger" onclick="deleteWeight('' + w.date + '')">删除</button></td>' +
+        '<td data-label="操作"><button class="btn btn-sm btn-danger" onclick="deleteWeight(\'' + w.date + '\')">删除</button></td>' +
       '</tr>';
     }).join('');
   } else {
@@ -1868,9 +1868,9 @@ function refreshCheckup() {
 
   // 产检规划列表
   const planList = document.getElementById('checkupPlanList');
-  const sortedPlans = [...data.checkupPlans].sort((a,b) => {
-    const wa = parseInt(a.week.split('-')[0]) || 0;
-    const wb = parseInt(b.week.split('-')[0]) || 0;
+  const sortedPlans = [...data.checkupPlans].sort((a, b) => {
+    const wa = parseInt((a.week || '0').split('-')[0]) || 0;
+    const wb = parseInt((b.week || '0').split('-')[0]) || 0;
     return wa - wb;
   });
   planList.innerHTML = sortedPlans.map(p => {
@@ -2170,13 +2170,18 @@ document.getElementById('diaryForm').addEventListener('submit', function(e) {
   e.preventDefault();
   const data = getData();
   data.diaries.push({
-    id: Date.now(), date: document.getElementById('dDate').value,
+    id: Date.now(),
+    date: document.getElementById('dDate').value,
     mood: document.getElementById('dMood').value || 'happy',
     body: document.getElementById('dBody').value,
     content: document.getElementById('dContent').value,
-    images: [...diaryImages]
+    images: diaryImages.slice()
   });
-  saveData(data); diaryImages = []; document.getElementById('uploadedImages').innerHTML = ''; this.reset(); refreshDiary();
+  saveData(data);
+  diaryImages = [];
+  document.getElementById('uploadedImages').innerHTML = '';
+  this.reset();
+  refreshDiary();
 });
 function searchDiary() { refreshDiary(); }
 function viewDiary(id) {}
@@ -2310,7 +2315,8 @@ function toggleContraction() {
 function renderContractions() {
   const data = getData();
   const list = document.getElementById('contractionList');
-  const sorted = [...data.contractions].sort((a,b) => new Date(b.startTime) - new Date(a.startTime));
+  const sorted = [...data.contractions].sort((a, b) => new Date(b.startTime) - new Date(a.startTime));
+
   list.innerHTML = sorted.slice(0, 10).map((c, i) => {
     const dm = String(Math.floor(c.duration / 60)).padStart(2, '0');
     const ds = String(c.duration % 60).padStart(2, '0');
