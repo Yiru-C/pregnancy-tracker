@@ -858,7 +858,12 @@ body {
           <h3 id="calendarMonth">2026年 1月</h3>
           <button class="btn btn-icon" onclick="changeMonth(1)">›</button>
         </div>
+        <div class="tabs" style="margin: 0 0 14px 0;">
+          <button class="tab active" id="calendarMonthBtn" onclick="calendarViewMode='month'; refreshCalendar();">月视图</button>
+          <button class="tab" id="calendar3DayBtn" onclick="calendarViewMode='3day'; refreshCalendar();">三日视图</button>
+        </div>
         <div class="calendar-grid" id="calendarGrid"></div>
+        <div class="card" id="calendarDetail"></div>
         <div style="margin-top: 16px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: center;">
           <span style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--text-secondary)"><span class="dot weight" style="position:static;"></span>体重</span>
           <span style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--text-secondary)"><span class="dot checkup" style="position:static;"></span>产检</span>
@@ -1070,6 +1075,49 @@ body {
           <option value="other">其他</option>
         </select>
       </div>
+      <div class="form-group">
+        <label class="form-label">开始日期</label>
+        <input type="date" class="form-input" id="todoStartDate">
+      </div>
+      
+      <div class="form-group">
+        <label class="form-label">重复方式</label>
+        <select class="form-select" id="todoRepeatType">
+          <option value="none">不重复</option>
+          <option value="daily">每日</option>
+          <option value="weekly">每周</option>
+          <option value="weeklyDays">每周特定日</option>
+          <option value="monthly">每月</option>
+        </select>
+      </div>
+      
+      <div class="form-group">
+        <label class="form-label">每周特定日</label>
+        <div class="form-row" style="grid-template-columns: repeat(7, 1fr); gap: 8px;">
+          <label><input type="checkbox" name="todoWeekday" value="1">一</label>
+          <label><input type="checkbox" name="todoWeekday" value="2">二</label>
+          <label><input type="checkbox" name="todoWeekday" value="3">三</label>
+          <label><input type="checkbox" name="todoWeekday" value="4">四</label>
+          <label><input type="checkbox" name="todoWeekday" value="5">五</label>
+          <label><input type="checkbox" name="todoWeekday" value="6">六</label>
+          <label><input type="checkbox" name="todoWeekday" value="0">日</label>
+        </div>
+      </div>
+      
+      <div class="form-group">
+        <label class="form-label">每月几号</label>
+        <input type="number" class="form-input" id="todoMonthlyDay" min="1" max="31" placeholder="例如 15">
+      </div>
+      
+      <div class="form-group">
+        <label class="form-label">结束日期</label>
+        <input type="date" class="form-input" id="todoEndDate">
+      </div>
+      
+      <div class="form-group">
+        <label class="form-label">重复次数</label>
+        <input type="number" class="form-input" id="todoRepeatCount" min="1" placeholder="例如 10">
+      </div>
       <button type="submit" class="btn btn-primary">添加</button>
     </form>
   </div>
@@ -1112,23 +1160,25 @@ body {
   </div>
 </div>
 
-<!-- 模态框: 添加产检规划 -->
 <div class="modal-overlay" id="checkupPlanModal">
   <div class="modal">
     <div class="modal-header">
       <div class="modal-title">添加产检规划</div>
       <button class="modal-close" onclick="closeModal('checkupPlanModal')">&times;</button>
     </div>
+
     <div class="mode-tabs">
       <button class="mode-tab active" data-mode="date" onclick="switchPlanMode('date')">按日期</button>
       <button class="mode-tab" data-mode="week" onclick="switchPlanMode('week')">按孕周</button>
       <button class="mode-tab" data-mode="range" onclick="switchPlanMode('range')">孕周范围</button>
     </div>
+
     <form id="checkupPlanForm">
       <div class="form-group" id="planDateGroup">
         <label class="form-label">日期</label>
         <input type="date" class="form-input" id="planDate">
       </div>
+
       <div class="form-group" id="planWeekGroup" style="display:none;">
         <label class="form-label">孕周</label>
         <div class="form-row">
@@ -1137,6 +1187,7 @@ body {
         </div>
         <div style="font-size:12px;color:var(--text-light);margin-top:6px;">只填周数时，天数默认 0 天</div>
       </div>
+
       <div class="form-group" id="planRangeGroup" style="display:none;">
         <label class="form-label">孕周范围</label>
         <div class="form-row" style="margin-bottom:10px;">
@@ -1148,14 +1199,17 @@ body {
           <input type="number" class="form-input" id="planRangeEndDay" min="0" max="6" placeholder="结束 Y天">
         </div>
       </div>
+
       <div class="form-group">
         <label class="form-label">产检项目</label>
         <input type="text" class="form-input" id="planTitle" placeholder="例如: NT检查" required>
       </div>
+
       <div class="form-group">
         <label class="form-label">说明</label>
         <input type="text" class="form-input" id="planDesc" placeholder="检查内容和注意事项">
       </div>
+
       <button type="submit" class="btn btn-primary">添加</button>
     </form>
   </div>
@@ -1299,24 +1353,57 @@ function getDefaultData() {
     weights: [],
     checkups: [],
     checkupPlans: [
-      { id: 'p1', week: '6-8', title: '首次产检', desc: 'B超确认宫内孕、血常规、尿常规、血型、肝肾功能等', date: '' },
-      { id: 'p2', week: '11-13', title: 'NT检查', desc: 'B超测量胎儿颈项透明层厚度', date: '' },
-      { id: 'p3', week: '15-20', title: '唐氏筛查', desc: '血清学筛查或无创DNA', date: '' },
-      { id: 'p4', week: '20-24', title: '大排畸', desc: '系统B超检查胎儿结构', date: '' },
-      { id: 'p5', week: '24-28', title: '糖耐量', desc: 'OGTT妊娠期糖尿病筛查', date: '' },
-      { id: 'p6', week: '28-30', title: '常规产检', desc: 'B超、胎心监护、血常规', date: '' },
-      { id: 'p7', week: '30-32', title: '常规产检', desc: '胎心监护、B超', date: '' },
-      { id: 'p8', week: '32-34', title: '常规产检', desc: '胎心监护、B超', date: '' },
-      { id: 'p9', week: '34-36', title: '常规产检', desc: '胎心监护、B族链球菌筛查', date: '' },
-      { id: 'p10', week: '36-37', title: '常规产检', desc: '胎心监护、评估分娩方式', date: '' },
-      { id: 'p11', week: '37-38', title: '常规产检', desc: '胎心监护', date: '' },
-      { id: 'p12', week: '38-39', title: '常规产检', desc: '胎心监护', date: '' },
-      { id: 'p13', week: '39-40', title: '常规产检', desc: '胎心监护、评估是否催产', date: '' }
+      { id: 'p1', mode: 'range', weekStart: 6, dayStart: 0, weekEnd: 8, dayEnd: 0, title: '首次产检', desc: 'B超确认宫内孕、血常规、尿常规、血型、肝肾功能等', date: '' },
+      { id: 'p2', mode: 'range', weekStart: 11, dayStart: 0, weekEnd: 13, dayEnd: 0, title: 'NT检查', desc: 'B超测量胎儿颈项透明层厚度', date: '' },
+      { id: 'p3', mode: 'range', weekStart: 15, dayStart: 0, weekEnd: 20, dayEnd: 0, title: '唐氏筛查', desc: '血清学筛查或无创DNA', date: '' },
+      { id: 'p4', mode: 'range', weekStart: 20, dayStart: 0, weekEnd: 24, dayEnd: 0, title: '大排畸', desc: '系统B超检查胎儿结构', date: '' },
+      { id: 'p5', mode: 'range', weekStart: 24, dayStart: 0, weekEnd: 28, dayEnd: 0, title: '糖耐量', desc: 'OGTT妊娠期糖尿病筛查', date: '' },
+      { id: 'p6', mode: 'range', weekStart: 28, dayStart: 0, weekEnd: 30, dayEnd: 0, title: '常规产检', desc: 'B超、胎心监护、血常规', date: '' },
+      { id: 'p7', mode: 'range', weekStart: 30, dayStart: 0, weekEnd: 32, dayEnd: 0, title: '常规产检', desc: '胎心监护、B超', date: '' },
+      { id: 'p8', mode: 'range', weekStart: 32, dayStart: 0, weekEnd: 34, dayEnd: 0, title: '常规产检', desc: '胎心监护、B超', date: '' },
+      { id: 'p9', mode: 'range', weekStart: 34, dayStart: 0, weekEnd: 36, dayEnd: 0, title: '常规产检', desc: '胎心监护、B族链球菌筛查', date: '' },
+      { id: 'p10', mode: 'range', weekStart: 36, dayStart: 0, weekEnd: 37, dayEnd: 0, title: '常规产检', desc: '胎心监护、评估分娩方式', date: '' },
+      { id: 'p11', mode: 'range', weekStart: 37, dayStart: 0, weekEnd: 38, dayEnd: 0, title: '常规产检', desc: '胎心监护', date: '' },
+      { id: 'p12', mode: 'range', weekStart: 38, dayStart: 0, weekEnd: 39, dayEnd: 0, title: '常规产检', desc: '胎心监护', date: '' },
+      { id: 'p13', mode: 'range', weekStart: 39, dayStart: 0, weekEnd: 40, dayEnd: 0, title: '常规产检', desc: '胎心监护、评估是否催产', date: '' }
     ],
     todos: [
-      { id: now, text: '喝水 8 杯', category: 'health', date: today, done: false },
-      { id: now+1, text: '散步 30 分钟', category: 'exercise', date: today, done: false },
-      { id: now+2, text: '吃叶酸', category: 'health', date: today, done: false }
+      {
+        id: now,
+        text: '喝水 8 杯',
+        category: 'health',
+        startDate: today,
+        repeatType: 'none',
+        repeatDays: [],
+        monthlyDay: null,
+        endDate: '',
+        repeatCount: '',
+        completedDates: []
+      },
+      {
+        id: now + 1,
+        text: '散步 30 分钟',
+        category: 'exercise',
+        startDate: today,
+        repeatType: 'none',
+        repeatDays: [],
+        monthlyDay: null,
+        endDate: '',
+        repeatCount: '',
+        completedDates: []
+      },
+      {
+        id: now + 2,
+        text: '吃叶酸',
+        category: 'health',
+        startDate: today,
+        repeatType: 'none',
+        repeatDays: [],
+        monthlyDay: null,
+        endDate: '',
+        repeatCount: '',
+        completedDates: []
+      }
     ],
     habits: [
       { id: now+10, name: '早睡', icon: '🌙', dates: {} },
@@ -1388,6 +1475,19 @@ function formatDate(d) {
   const date = new Date(d);
   return date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
 }
+function getChineseLunarDate(dateStr) {
+  try {
+    const d = new Date(dateStr + 'T12:00:00');
+    const lunar = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    }).format(d);
+    return '农历' + lunar.replace(/\s+/g, '');
+  } catch (e) {
+    return '';
+  }
+}
 function formatDateTime(d) {
   const date = new Date(d);
   return formatDate(date) + 'T' + String(date.getHours()).padStart(2,'0') + ':' + String(date.getMinutes()).padStart(2,'0');
@@ -1437,6 +1537,141 @@ function weekToDate(weekStr, dueDateStr) {
     return weekDayToDate(week, 0, dueDateStr);
   }
   return weekDayToDate(raw, 0, dueDateStr);
+}
+function numOrZero(v) {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function formatWeekPoint(week, day = 0) {
+  return `孕${numOrZero(week)}周${numOrZero(day)}天`;
+}
+
+function parseLegacyWeekRange(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+
+  if (raw.includes('-')) {
+    const [a, b] = raw.split('-');
+    return {
+      mode: 'range',
+      startWeek: numOrZero(a),
+      startDay: 0,
+      endWeek: numOrZero(b || a),
+      endDay: 0
+    };
+  }
+
+  if (raw.includes('+')) {
+    const [a, b] = raw.split('+');
+    return {
+      mode: 'week',
+      startWeek: numOrZero(a),
+      startDay: numOrZero(b)
+    };
+  }
+
+  return {
+    mode: 'week',
+    startWeek: numOrZero(raw),
+    startDay: 0
+  };
+}
+
+function dateToWeekDay(dateStr, dueDateStr) {
+  if (!dateStr || !dueDateStr) return null;
+  const due = parseDate(dueDateStr);
+  const lmp = new Date(due.getTime() - 280 * 86400000);
+  const d = parseDate(dateStr);
+  const totalDays = Math.round((d - lmp) / 86400000);
+  return {
+    week: Math.floor(totalDays / 7),
+    day: ((totalDays % 7) + 7) % 7
+  };
+}
+
+function weekDayToDate(week, day, dueDateStr) {
+  if (!dueDateStr) return '';
+  const due = parseDate(dueDateStr);
+  const lmp = new Date(due.getTime() - 280 * 86400000);
+  const totalDays = numOrZero(week) * 7 + numOrZero(day);
+  return formatDate(new Date(lmp.getTime() + totalDays * 86400000));
+}
+
+function getPlanNormalized(plan) {
+  if (!plan) return null;
+
+  const legacy = parseLegacyWeekRange(plan.week);
+  const mode = plan.mode || (plan.date ? 'date' : (plan.weekEnd != null ? 'range' : (legacy ? legacy.mode : 'week')));
+
+  if (mode === 'date') {
+    return {
+      ...plan,
+      mode: 'date',
+      date: plan.date || '',
+      weekStart: plan.weekStart ?? (legacy?.startWeek ?? 0),
+      dayStart: plan.dayStart ?? (legacy?.startDay ?? 0)
+    };
+  }
+
+  if (mode === 'range') {
+    return {
+      ...plan,
+      mode: 'range',
+      weekStart: plan.weekStart ?? legacy?.startWeek ?? 0,
+      dayStart: plan.dayStart ?? legacy?.startDay ?? 0,
+      weekEnd: plan.weekEnd ?? legacy?.endWeek ?? (plan.weekStart ?? legacy?.startWeek ?? 0),
+      dayEnd: plan.dayEnd ?? legacy?.endDay ?? 0
+    };
+  }
+
+  return {
+    ...plan,
+    mode: 'week',
+    weekStart: plan.weekStart ?? legacy?.startWeek ?? 0,
+    dayStart: plan.dayStart ?? legacy?.startDay ?? 0
+  };
+}
+
+function formatPlanLabel(plan, dueDateStr) {
+  const p = getPlanNormalized(plan);
+  if (!p) return '待定';
+
+  if (p.mode === 'date') {
+    if (!p.date) return '待定';
+    const wd = dateToWeekDay(p.date, dueDateStr);
+    const weekText = wd ? formatWeekPoint(wd.week, wd.day) : '';
+    return weekText ? `${weekText} · ${p.date}` : p.date;
+  }
+
+  if (p.mode === 'range') {
+    const start = formatWeekPoint(p.weekStart, p.dayStart);
+    const end = formatWeekPoint(p.weekEnd, p.dayEnd);
+    if (!dueDateStr) return `${start} ~ ${end}`;
+    const dateStart = weekDayToDate(p.weekStart, p.dayStart, dueDateStr);
+    const dateEnd = weekDayToDate(p.weekEnd, p.dayEnd, dueDateStr);
+    return dateStart && dateEnd ? `${start} ~ ${end} · ${dateStart} - ${dateEnd}` : `${start} ~ ${end}`;
+  }
+
+  const weekText = formatWeekPoint(p.weekStart, p.dayStart);
+  if (!dueDateStr) return weekText;
+  const dateText = weekDayToDate(p.weekStart, p.dayStart, dueDateStr);
+  return dateText ? `${weekText} · ${dateText}` : weekText;
+}
+
+function getPlanTargetDate(plan, dueDateStr) {
+  const p = getPlanNormalized(plan);
+  if (!p) return '';
+
+  if (p.mode === 'date') return p.date || '';
+  if (p.mode === 'range') return dueDateStr ? weekDayToDate(p.weekStart, p.dayStart, dueDateStr) : '';
+  return dueDateStr ? weekDayToDate(p.weekStart, p.dayStart, dueDateStr) : '';
+}
+
+function getPlanDaysLeft(plan, dueDateStr) {
+  const d = getPlanTargetDate(plan, dueDateStr);
+  if (!d) return null;
+  return Math.ceil((parseDate(d) - new Date()) / 86400000);
 }
 function dateToWeekDay(dateStr, dueDateStr) {
   if (!dateStr || !dueDateStr) return null;
@@ -1672,7 +1907,7 @@ function refreshDashboard() {
   document.getElementById('dashHabits').textContent = doneHabits + '/' + data.habits.length;
 
   // 今日待办
-  const todos = data.todos.filter(t => t.date === today);
+  const todos = data.todos.filter(t => isTodoDueOnDate(t, today));
   const todoHtml = todos.length ? todos.slice(0,5).map(t =>
     '<div class="list-item">' +
       '<div class="checkbox ' + (t.done ? 'checked' : '') + '" onclick="toggleTodo(' + t.id + ')"></div>' +
@@ -1975,7 +2210,203 @@ function deleteWeight(date) {
 let planMode = 'date';
 let editingCheckupPlanId = null;
 let activeCheckupPlanId = null;
-let activeCheckupRecordId = null;
+
+function switchPlanMode(mode) {
+  planMode = mode;
+  document.querySelectorAll('.mode-tab').forEach(el => el.classList.toggle('active', el.dataset.mode === mode));
+  document.getElementById('planDateGroup').style.display = mode === 'date' ? 'block' : 'none';
+  document.getElementById('planWeekGroup').style.display = mode === 'week' ? 'block' : 'none';
+  document.getElementById('planRangeGroup').style.display = mode === 'range' ? 'block' : 'none';
+}
+
+function openCheckupPlanModal() {
+  editingCheckupPlanId = null;
+  planMode = 'date';
+  switchPlanMode('date');
+  document.getElementById('checkupPlanForm').reset();
+  document.getElementById('planDate').value = formatDate(new Date());
+  document.getElementById('planWeekStart').value = '';
+  document.getElementById('planWeekDay').value = '0';
+  document.getElementById('planRangeStartWeek').value = '';
+  document.getElementById('planRangeStartDay').value = '0';
+  document.getElementById('planRangeEndWeek').value = '';
+  document.getElementById('planRangeEndDay').value = '0';
+  openModal('checkupPlanModal');
+}
+
+function editCheckupPlan(id) {
+  const data = getData();
+  const plan = data.checkupPlans.find(p => p.id === id);
+  if (!plan) return;
+
+  editingCheckupPlanId = id;
+  const p = getPlanNormalized(plan);
+  planMode = p.mode || 'date';
+  switchPlanMode(planMode);
+
+  if (planMode === 'date') {
+    document.getElementById('planDate').value = p.date || '';
+  } else if (planMode === 'range') {
+    document.getElementById('planRangeStartWeek').value = p.weekStart ?? '';
+    document.getElementById('planRangeStartDay').value = p.dayStart ?? 0;
+    document.getElementById('planRangeEndWeek').value = p.weekEnd ?? '';
+    document.getElementById('planRangeEndDay').value = p.dayEnd ?? 0;
+  } else {
+    document.getElementById('planWeekStart').value = p.weekStart ?? '';
+    document.getElementById('planWeekDay').value = p.dayStart ?? 0;
+  }
+
+  document.getElementById('planTitle').value = p.title || '';
+  document.getElementById('planDesc').value = p.desc || '';
+  openModal('checkupPlanModal');
+}
+
+function deleteCheckupPlan(id) {
+  if (!confirm('确定删除这条产检规划吗？')) return;
+  const data = getData();
+  data.checkupPlans = data.checkupPlans.filter(p => p.id !== id);
+  saveData(data);
+  refreshCheckup();
+}
+
+function buildPlanFromForm() {
+  const dueDate = getData().settings.dueDate;
+  const title = document.getElementById('planTitle').value.trim();
+  const desc = document.getElementById('planDesc').value.trim();
+
+  const plan = {
+    title,
+    desc,
+    mode: planMode
+  };
+
+  if (planMode === 'date') {
+    const date = document.getElementById('planDate').value;
+    plan.date = date;
+    const wd = dateToWeekDay(date, dueDate);
+    if (wd) {
+      plan.weekStart = wd.week;
+      plan.dayStart = wd.day;
+    }
+  }
+
+  if (planMode === 'week') {
+    const week = numOrZero(document.getElementById('planWeekStart').value);
+    const day = numOrZero(document.getElementById('planWeekDay').value);
+    plan.weekStart = week;
+    plan.dayStart = day;
+    if (dueDate) plan.date = weekDayToDate(week, day, dueDate);
+  }
+
+  if (planMode === 'range') {
+    const sw = numOrZero(document.getElementById('planRangeStartWeek').value);
+    const sd = numOrZero(document.getElementById('planRangeStartDay').value);
+    const ew = numOrZero(document.getElementById('planRangeEndWeek').value);
+    const ed = numOrZero(document.getElementById('planRangeEndDay').value);
+
+    plan.weekStart = sw;
+    plan.dayStart = sd;
+    plan.weekEnd = ew;
+    plan.dayEnd = ed;
+
+    if (dueDate) {
+      plan.dateStart = weekDayToDate(sw, sd, dueDate);
+      plan.dateEnd = weekDayToDate(ew, ed, dueDate);
+    }
+  }
+
+  return plan;
+}
+
+document.getElementById('checkupPlanForm').addEventListener('submit', function(e) {
+  e.preventDefault();
+  const data = getData();
+  const plan = buildPlanFromForm();
+
+  if (editingCheckupPlanId) {
+    const idx = data.checkupPlans.findIndex(p => p.id === editingCheckupPlanId);
+    if (idx >= 0) data.checkupPlans[idx] = { ...data.checkupPlans[idx], ...plan };
+  } else {
+    plan.id = 'p' + Date.now();
+    data.checkupPlans.push(plan);
+  }
+
+  saveData(data);
+  editingCheckupPlanId = null;
+  closeModal('checkupPlanModal');
+  refreshCheckup();
+  this.reset();
+});
+
+function completeCheckupPlan(id) {
+  const data = getData();
+  const plan = data.checkupPlans.find(p => p.id === id);
+  if (!plan) return;
+
+  const p = getPlanNormalized(plan);
+  const dueDate = data.settings.dueDate;
+  const today = formatDate(new Date());
+
+  activeCheckupPlanId = id;
+  document.getElementById('cDate').value = p.date || getPlanTargetDate(p, dueDate) || today;
+  document.getElementById('cWeek').value = formatPlanLabel(p, dueDate).split(' · ')[0];
+  document.getElementById('cItem').value = p.title || '';
+  document.getElementById('checkupDraftBanner').style.display = 'flex';
+  document.getElementById('checkupDraftBanner').textContent = `已从产检计划带入：${p.title || '产检'}`;
+
+  switchPage('checkup');
+  setTimeout(() => {
+    document.getElementById('cItem').focus();
+    document.getElementById('checkupForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 50);
+}
+
+document.getElementById('checkupForm').addEventListener('submit', function(e) {
+  e.preventDefault();
+  const data = getData();
+
+  const record = {
+    id: Date.now().toString(),
+    date: document.getElementById('cDate').value,
+    week: document.getElementById('cWeek').value,
+    item: document.getElementById('cItem').value,
+    bp: document.getElementById('cBP').value,
+    fundal: document.getElementById('cFundal').value,
+    abdomen: document.getElementById('cAbdomen').value,
+    fhr: document.getElementById('cFHR').value,
+    result: document.getElementById('cResult').value,
+    note: document.getElementById('cNote').value
+  };
+
+  data.checkups.push(record);
+  data.checkups.sort((a, b) => b.date.localeCompare(a.date));
+  saveData(data);
+
+  if (activeCheckupPlanId) {
+    const plan = data.checkupPlans.find(p => p.id === activeCheckupPlanId);
+    if (plan) {
+      plan.completed = true;
+      plan.completedAt = record.date;
+      plan.completedRecordId = record.id;
+      saveData(data);
+    }
+    activeCheckupPlanId = null;
+    const banner = document.getElementById('checkupDraftBanner');
+    if (banner) banner.style.display = 'none';
+  }
+
+  refreshCheckup();
+  this.reset();
+  document.getElementById('cDate').value = formatDate(new Date());
+});
+
+function deleteCheckup(id) {
+  if (!confirm('确定删除这条记录吗？')) return;
+  const data = getData();
+  data.checkups = data.checkups.filter(c => c.id !== id);
+  saveData(data);
+  refreshCheckup();
+}
 
 function refreshCheckup() {
   const data = getData();
@@ -1984,7 +2415,7 @@ function refreshCheckup() {
 
   const planList = document.getElementById('checkupPlanList');
   const sortedPlans = [...data.checkupPlans]
-    .map(p => normalizeCheckupPlan(p))
+    .map(getPlanNormalized)
     .sort((a, b) => {
       const da = getPlanTargetDate(a, dueDate) || '9999-12-31';
       const db = getPlanTargetDate(b, dueDate) || '9999-12-31';
@@ -1993,40 +2424,42 @@ function refreshCheckup() {
 
   planList.innerHTML = sortedPlans.map(p => {
     const daysLeft = getPlanDaysLeft(p, dueDate);
-    const isSoon = daysLeft !== null && daysLeft >= 0 && daysLeft <= 7;
-    const isToday = daysLeft === 0;
-    const cls = p.completed ? 'completed' : (isToday ? 'today' : (isSoon ? 'soon' : ''));
-    const statusText = p.completed ? '已完成' : (daysLeft === null ? '待定' : (daysLeft < 0 ? '已过期' : (daysLeft === 0 ? '今天' : '还有 ' + daysLeft + ' 天')));
-    return '<div class="checkup-plan-item ' + cls + '">' +
-      '<div class="plan-info">' +
-        '<div class="plan-week">' + formatPlanDate(p, dueDate) + '</div>' +
-        '<div class="plan-title">' + (p.title || '') + '</div>' +
-        '<div class="plan-desc">' + (p.desc || '') + '</div>' +
-        '<div class="plan-badge">' + statusText + '</div>' +
-      '</div>' +
-      '<div class="plan-actions">' +
-        (p.completed ? '<button disabled style="opacity:.65">已完成</button>' : '<button onclick="completeCheckupPlan(\'' + p.id + '\')">已完成</button>') +
-        '<button onclick="editCheckupPlan(\'' + p.id + '\')">✏️</button>' +
-        '<button onclick="deleteCheckupPlan(\'' + p.id + '\')">🗑️</button>' +
-      '</div>' +
-    '</div>';
+    const cls = daysLeft === 0 ? 'today' : (daysLeft !== null && daysLeft >= 0 && daysLeft <= 7 ? 'soon' : '');
+    const statusText = daysLeft === null ? '待定' : daysLeft < 0 ? '已过期' : daysLeft === 0 ? '今天' : `还有 ${daysLeft} 天`;
+
+    return `
+      <div class="checkup-plan-item ${cls}">
+        <div class="plan-info">
+          <div class="plan-week">${formatPlanLabel(p, dueDate)}</div>
+          <div class="plan-title">${p.title || ''}</div>
+          <div class="plan-desc">${p.desc || ''}</div>
+          <div class="plan-badge">${statusText}</div>
+        </div>
+        <div class="plan-actions">
+          <button class="btn btn-sm btn-secondary" onclick="completeCheckupPlan('${p.id}')">${p.completed ? '已完成' : '完成'}</button>
+          <button class="btn btn-sm btn-secondary" onclick="editCheckupPlan('${p.id}')">编辑</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteCheckupPlan('${p.id}')">删除</button>
+        </div>
+      </div>
+    `;
   }).join('');
 
   const allFuture = [];
   data.checkupPlans.forEach(p => {
-    const np = normalizeCheckupPlan(p);
-    const target = getPlanTargetDate(np, dueDate);
-    if (target) {
-      const d = Math.ceil((parseDate(target) - new Date()) / 86400000);
-      if (d >= 0) allFuture.push({ days: d, title: np.title || '产检' });
+    const d = getPlanTargetDate(p, dueDate);
+    if (d) {
+      const days = Math.ceil((parseDate(d) - new Date()) / 86400000);
+      if (days >= 0) allFuture.push({ days, title: p.title });
     }
   });
+
   data.checkups.forEach(c => {
     if (c.date >= formatDate(new Date())) {
-      const d = Math.ceil((parseDate(c.date) - new Date()) / 86400000);
-      allFuture.push({ days: d, title: c.item || '产检' });
+      const days = Math.ceil((parseDate(c.date) - new Date()) / 86400000);
+      allFuture.push({ days, title: c.item || '产检' });
     }
   });
+
   allFuture.sort((a, b) => a.days - b.days);
   if (allFuture.length > 0) {
     document.getElementById('nextCheckupDays').textContent = allFuture[0].days;
@@ -2053,237 +2486,27 @@ function refreshCheckup() {
     '</div>'
   ).join('') : '<div class="empty-state"><div class="empty-state-icon">🏥</div><div>还没有产检记录</div></div>';
 }
-
-function switchPlanMode(mode) {
-  planMode = mode;
-  document.querySelectorAll('.mode-tab').forEach(el => el.classList.toggle('active', el.dataset.mode === mode));
-  document.getElementById('planDateGroup').style.display = mode === 'date' ? 'block' : 'none';
-  document.getElementById('planWeekGroup').style.display = mode === 'week' ? 'block' : 'none';
-  document.getElementById('planRangeGroup').style.display = mode === 'range' ? 'block' : 'none';
-}
-
-function clearCheckupPlanForm() {
-  document.getElementById('checkupPlanForm').reset();
-  document.getElementById('planDate').value = formatDate(new Date());
-  document.getElementById('planWeekStart').value = '';
-  document.getElementById('planWeekDay').value = '0';
-  document.getElementById('planRangeStartWeek').value = '';
-  document.getElementById('planRangeStartDay').value = '0';
-  document.getElementById('planRangeEndWeek').value = '';
-  document.getElementById('planRangeEndDay').value = '0';
-}
-
-function openCheckupPlanModal() {
-  editingCheckupPlanId = null;
-  planMode = 'date';
-  switchPlanMode('date');
-  clearCheckupPlanForm();
-  openModal('checkupPlanModal');
-}
-
-function editCheckupPlan(id) {
-  const data = getData();
-  const plan = data.checkupPlans.find(p => p.id === id);
-  if (!plan) return;
-
-  editingCheckupPlanId = id;
-  const p = normalizeCheckupPlan(plan);
-  planMode = p.mode || 'date';
-  switchPlanMode(planMode);
-
-  if (planMode === 'date') {
-    document.getElementById('planDate').value = p.date || '';
-  } else if (planMode === 'week') {
-    document.getElementById('planWeekStart').value = p.weekStart ?? '';
-    document.getElementById('planWeekDay').value = p.dayStart ?? 0;
-  } else {
-    document.getElementById('planRangeStartWeek').value = p.weekStart ?? '';
-    document.getElementById('planRangeStartDay').value = p.dayStart ?? 0;
-    document.getElementById('planRangeEndWeek').value = p.weekEnd ?? '';
-    document.getElementById('planRangeEndDay').value = p.dayEnd ?? 0;
-  }
-
-  document.getElementById('planTitle').value = p.title || '';
-  document.getElementById('planDesc').value = p.desc || '';
-  openModal('checkupPlanModal');
-}
-
-function deleteCheckupPlan(id) {
-  if (!confirm('确定删除这条产检规划吗？')) return;
-  const data = getData();
-  data.checkupPlans = data.checkupPlans.filter(p => p.id !== id);
-  saveData(data);
-  refreshCheckup();
-}
-
-function buildCheckupPlanFromForm() {
-  const data = getData();
-  const dueDate = data.settings.dueDate;
-  const plan = {
-    title: document.getElementById('planTitle').value.trim(),
-    desc: document.getElementById('planDesc').value.trim(),
-    mode: planMode
-  };
-
-  if (planMode === 'date') {
-    plan.date = document.getElementById('planDate').value;
-    const wd = dueDate ? dateToWeekDay(plan.date, dueDate) : null;
-    plan.weekStart = wd ? wd.week : 0;
-    plan.dayStart = wd ? wd.day : 0;
-  } else if (planMode === 'week') {
-    plan.weekStart = parseInt(document.getElementById('planWeekStart').value, 10) || 0;
-    plan.dayStart = parseInt(document.getElementById('planWeekDay').value, 10) || 0;
-    plan.date = dueDate ? weekDayToDate(plan.weekStart, plan.dayStart, dueDate) : '';
-  } else {
-    plan.weekStart = parseInt(document.getElementById('planRangeStartWeek').value, 10) || 0;
-    plan.dayStart = parseInt(document.getElementById('planRangeStartDay').value, 10) || 0;
-    plan.weekEnd = parseInt(document.getElementById('planRangeEndWeek').value, 10) || plan.weekStart;
-    plan.dayEnd = parseInt(document.getElementById('planRangeEndDay').value, 10) || 0;
-    plan.date = dueDate ? weekDayToDate(plan.weekStart, plan.dayStart, dueDate) : '';
-    plan.dateEnd = dueDate ? weekDayToDate(plan.weekEnd, plan.dayEnd, dueDate) : '';
-  }
-  return plan;
-}
-
-document.getElementById('checkupPlanForm').addEventListener('submit', function(e) {
-  e.preventDefault();
-  const data = getData();
-  const plan = buildCheckupPlanFromForm();
-
-  if (editingCheckupPlanId) {
-    const idx = data.checkupPlans.findIndex(p => p.id === editingCheckupPlanId);
-    if (idx >= 0) data.checkupPlans[idx] = { ...data.checkupPlans[idx], ...plan, id: editingCheckupPlanId };
-  } else {
-    plan.id = 'p' + Date.now();
-    data.checkupPlans.push(plan);
-  }
-
-  saveData(data);
-  editingCheckupPlanId = null;
-  closeModal('checkupPlanModal');
-  refreshCheckup();
-  this.reset();
-});
-
-function completeCheckupPlan(id) {
-  const data = getData();
-  const plan = data.checkupPlans.find(p => p.id === id);
-  if (!plan) return;
-  const p = normalizeCheckupPlan(plan);
-  const dueDate = data.settings.dueDate;
-  const today = formatDate(new Date());
-  const weekLabel = getPlanDisplayLabel(p, dueDate).split(' · ')[0];
-
-  const record = {
-    id: 'c' + Date.now(),
-    date: today,
-    week: weekLabel,
-    item: p.title || '产检',
-    bp: '',
-    fundal: '',
-    abdomen: '',
-    fhr: '',
-    result: '',
-    note: '来源：已从产检规划自动生成。可继续补充后保存。'
-  };
-
-  data.checkups.push(record);
-  data.checkups.sort((a, b) => b.date.localeCompare(a.date));
-  const idx = data.checkupPlans.findIndex(x => x.id === id);
-  if (idx >= 0) {
-    data.checkupPlans[idx].completed = true;
-    data.checkupPlans[idx].completedAt = today;
-    data.checkupPlans[idx].completedRecordId = record.id;
-  }
-  saveData(data);
-
-  activeCheckupPlanId = id;
-  activeCheckupRecordId = record.id;
-  switchPage('checkup');
-  document.getElementById('checkupDraftBanner').style.display = 'flex';
-  document.getElementById('checkupDraftBanner').textContent = '已自动加入产检记录，可以继续补充并保存。';
-  document.getElementById('cDate').value = today;
-  document.getElementById('cWeek').value = weekLabel;
-  document.getElementById('cItem').value = p.title || '产检';
-  document.getElementById('cBP').value = '';
-  document.getElementById('cFundal').value = '';
-  document.getElementById('cAbdomen').value = '';
-  document.getElementById('cFHR').value = '';
-  document.getElementById('cResult').value = '';
-  document.getElementById('cNote').value = record.note;
-  refreshCheckup();
-  document.getElementById('checkupForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-document.getElementById('checkupForm').addEventListener('submit', function(e) {
-  e.preventDefault();
-  const data = getData();
-  const payload = {
-    date: document.getElementById('cDate').value,
-    week: document.getElementById('cWeek').value,
-    item: document.getElementById('cItem').value,
-    bp: document.getElementById('cBP').value,
-    fundal: document.getElementById('cFundal').value,
-    abdomen: document.getElementById('cAbdomen').value,
-    fhr: document.getElementById('cFHR').value,
-    result: document.getElementById('cResult').value,
-    note: document.getElementById('cNote').value
-  };
-
-  if (activeCheckupRecordId) {
-    const idx = data.checkups.findIndex(c => c.id === activeCheckupRecordId);
-    if (idx >= 0) {
-      data.checkups[idx] = { ...data.checkups[idx], ...payload };
-    } else {
-      data.checkups.push({ id: activeCheckupRecordId, ...payload });
-    }
-  } else {
-    data.checkups.push({ id: Date.now().toString(), ...payload });
-  }
-
-  data.checkups.sort((a, b) => b.date.localeCompare(a.date));
-  saveData(data);
-
-  activeCheckupPlanId = null;
-  activeCheckupRecordId = null;
-  document.getElementById('checkupDraftBanner').style.display = 'none';
-  document.getElementById('checkupDraftBanner').textContent = '';
-  refreshCheckup();
-  this.reset();
-  document.getElementById('cDate').value = formatDate(new Date());
-});
-
-function deleteCheckup(id) {
-  if (!confirm('确定删除这条记录吗？')) return;
-  const data = getData();
-  data.checkups = data.checkups.filter(c => c.id !== id);
-  saveData(data);
-  refreshCheckup();
-}
 // ==================== 每日计划 ====================
 function refreshDaily() {
   const data = getData();
   const today = formatDate(new Date());
-  const todos = data.todos.filter(t => t.date === today);
+
+  const todos = data.todos.filter(t => isTodoDueOnDate(t, today));
   document.getElementById('todoList').innerHTML = todos.length ? todos.map(t =>
     '<div class="list-item">' +
-      '<div class="checkbox ' + (t.done ? 'checked' : '') + '" onclick="toggleTodo(' + t.id + ')"></div>' +
-      '<span style="flex:1;' + (t.done ? 'text-decoration:line-through;color:var(--text-light)' : '') + '">' + t.text + '</span>' +
-      '<span class="tag tag-primary">' + categoryLabel(t.category) + '</span>' +
-      '<button class="btn-icon" onclick="deleteTodo(' + t.id + ')">🗑️</button>' +
+      '<div class="checkbox ' + (isTodoDone(t, today) ? 'checked' : '') + '" onclick="toggleTodoPlan(' + t.id + ', \'' + today + '\')"></div>' +
+      '<span style="flex:1;' + (isTodoDone(t, today) ? 'text-decoration:line-through;color:var(--text-light)' : '') + '">' + t.text + '</span>' +
+      '<span class="tag tag-primary">' + getRepeatLabel(t) + '</span>' +
     '</div>'
-  ).join('') : '<div class="empty-state"><div class="empty-state-icon">📝</div><div>今天还没有待办，添加一个吧</div></div>';
-  document.getElementById('habitGrid').innerHTML = data.habits.map(h =>
+  ).join('') : '<div class="empty-state"><div class="empty-state-icon">📝</div><div>今天没有待办</div></div>';
+
+  const habitHtml = data.habits.map(h =>
     '<div class="habit-item ' + (h.dates[today] ? 'done' : '') + '" onclick="toggleHabit(' + h.id + ')">' +
-      '<div class="habit-actions" onclick="event.stopPropagation()">' +
-        '<button onclick="openEditHabitIcon(' + h.id + ')">✏️</button>' +
-        '<button onclick="deleteHabit(' + h.id + ')">🗑️</button>' +
-      '</div>' +
       '<div class="habit-icon">' + h.icon + '</div>' +
       '<div class="habit-name">' + h.name + '</div>' +
     '</div>'
   ).join('');
-  renderHabitChart();
+  document.getElementById('habitGrid').innerHTML = habitHtml;
 }
 function categoryLabel(c) {
   const map = { health: '健康', diet: '饮食', exercise: '运动', prep: '准备', other: '其他' };
@@ -2323,8 +2546,29 @@ function openHabitModal() { openModal('habitModal'); }
 document.getElementById('todoForm').addEventListener('submit', function(e) {
   e.preventDefault();
   const data = getData();
-  data.todos.push({ id: Date.now(), text: document.getElementById('todoText').value, category: document.getElementById('todoCategory').value, date: formatDate(new Date()), done: false });
-  saveData(data); closeModal('todoModal'); this.reset(); refreshDaily(); refreshDashboard();
+
+  const repeatType = document.getElementById('todoRepeatType').value;
+  const repeatDays = Array.from(document.querySelectorAll('input[name="todoWeekday"]:checked')).map(el => parseInt(el.value, 10));
+  const monthlyDay = parseInt(document.getElementById('todoMonthlyDay').value, 10) || null;
+
+  data.todos.push({
+    id: Date.now(),
+    text: document.getElementById('todoText').value,
+    category: document.getElementById('todoCategory').value,
+    startDate: document.getElementById('todoStartDate').value || formatDate(new Date()),
+    repeatType: repeatType,
+    repeatDays: repeatType === 'weeklyDays' ? repeatDays : [],
+    monthlyDay: repeatType === 'monthly' ? monthlyDay : null,
+    endDate: document.getElementById('todoEndDate').value || '',
+    repeatCount: document.getElementById('todoRepeatCount').value || '',
+    completedDates: []
+  });
+
+  saveData(data);
+  closeModal('todoModal');
+  this.reset();
+  refreshDaily();
+  refreshDashboard();
 });
 
 document.getElementById('habitForm').addEventListener('submit', function(e) {
@@ -2434,44 +2678,145 @@ function viewDiary(id) {}
 
 // ==================== 日历 ====================
 let calendarDate = new Date();
+let calendarViewMode = 'month';
+let selectedCalendarDate = formatDate(new Date());
+
+function getCalendarDaySummary(dateStr, data) {
+  const plans = data.checkupPlans.filter(p => getPlanTargetDate(p, data.settings.dueDate) === dateStr);
+  const todos = data.todos.filter(t => isTodoDueOnDate(t, dateStr));
+  const checkups = data.checkups.filter(c => c.date === dateStr);
+  const diaries = data.diaries.filter(d => d.date === dateStr);
+  const habits = data.habits.filter(h => h.dates[dateStr]);
+
+  let dots = '';
+  if (checkups.length) dots += '<span class="dot checkup"></span>';
+  if (diaries.length) dots += '<span class="dot diary"></span>';
+  if (habits.length) dots += '<span class="dot habit"></span>';
+  if (plans.length) dots += '<span class="dot" style="background:var(--primary-light)"></span>';
+  if (todos.length) dots += '<span class="dot" style="background:var(--warning)"></span>';
+
+  return {
+    dots,
+    smallText: `${plans.length ? '计' + plans.length : ''}${todos.length ? '待' + todos.length : ''}`.trim()
+  };
+}
+
+function renderCalendarDetail(dateStr, data) {
+  const due = data.settings.dueDate;
+  const wd = getPregnancyWeek(due);
+  const dayInfo = wd ? getRecordWeekInfo(dateStr, due) : null;
+  const infoText = dayInfo ? `孕${dayInfo.weekInt}周${dayInfo.day % 7}天` : '未设置预产期';
+  const lunarText = getChineseLunarDate(dateStr);
+
+  const isPast = dateStr < formatDate(new Date());
+  const isFuture = dateStr > formatDate(new Date());
+  const plans = data.checkupPlans.filter(p => getPlanTargetDate(p, due) === dateStr);
+  const todos = data.todos.filter(t => isTodoDueOnDate(t, dateStr));
+  const checkups = data.checkups.filter(c => c.date === dateStr);
+  const diaries = data.diaries.filter(d => d.date === dateStr);
+  const habits = data.habits.filter(h => h.dates[dateStr]);
+
+  let html = `
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="icon">📅</span>${dateStr}</div>
+      </div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;">${infoText} · ${lunarText}</div>
+  `;
+
+  if (isPast) {
+    html += `<div style="font-size:13px;color:var(--text-primary);line-height:1.8;">
+      ${checkups.length ? `<div>产检：${checkups.map(c => c.item || '常规产检').join('、')}</div>` : ''}
+      ${habits.length ? `<div>习惯：${habits.map(h => h.name).join('、')}</div>` : ''}
+      ${diaries.length ? `<div>日记：${diaries.length} 条</div>` : ''}
+      ${todos.length ? `<div>待办：${todos.map(t => t.text).join('、')}</div>` : ''}
+    </div>`;
+  } else {
+    html += `<div style="font-size:13px;color:var(--text-primary);line-height:1.8;">
+      ${plans.length ? `<div>产检计划：${plans.map(p => p.title).join('、')}</div>` : ''}
+      ${todos.length ? `<div>待办：${todos.map(t => t.text).join('、')}</div>` : ''}
+    </div>`;
+  }
+
+  html += `</div>`;
+  return html;
+}
+
+function renderThreeDayCard(dateStr, data) {
+  const summary = getCalendarDaySummary(dateStr, data);
+  return `
+    <div class="card" style="min-height:180px;">
+      <div class="card-header">
+        <div class="card-title">${dateStr}</div>
+      </div>
+      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">${getChineseLunarDate(dateStr)}</div>
+      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">${getPregnancyWeek(data.settings.dueDate) ? '孕期信息已计算' : '请先设置预产期'}</div>
+      <div style="font-size:12px;line-height:1.7;color:var(--text-primary);">${summary.smallText || '无计划'}</div>
+    </div>
+  `;
+}
+  
 function refreshCalendar() {
   const data = getData();
+  const grid = document.getElementById('calendarGrid');
+  const detail = document.getElementById('calendarDetail');
   const y = calendarDate.getFullYear();
   const m = calendarDate.getMonth();
+
   document.getElementById('calendarMonth').textContent = y + '年 ' + (m + 1) + '月';
+
+  if (calendarViewMode === '3day') {
+    const center = parseDate(selectedCalendarDate);
+    const dates = [];
+    for (let i = -1; i <= 1; i++) {
+      const d = new Date(center);
+      d.setDate(d.getDate() + i);
+      dates.push(formatDate(d));
+    }
+
+    grid.innerHTML = dates.map(dateStr => renderThreeDayCard(dateStr, data)).join('');
+    if (detail) detail.innerHTML = renderCalendarDetail(selectedCalendarDate, data);
+    return;
+  }
+
   const firstDay = new Date(y, m, 1).getDay();
   const daysInMonth = new Date(y, m + 1, 0).getDate();
   const daysInPrev = new Date(y, m, 0).getDate();
-  const grid = document.getElementById('calendarGrid');
   let html = '<div class="calendar-weekday">日</div><div class="calendar-weekday">一</div><div class="calendar-weekday">二</div><div class="calendar-weekday">三</div><div class="calendar-weekday">四</div><div class="calendar-weekday">五</div><div class="calendar-weekday">六</div>';
+
   for (let i = firstDay - 1; i >= 0; i--) {
     html += '<div class="calendar-day other-month">' + (daysInPrev - i) + '</div>';
   }
+
   const today = formatDate(new Date());
   for (let d = 1; d <= daysInMonth; d++) {
-    const dateStr = y + '-' + String(m+1).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+    const dateStr = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
     let cls = '';
     if (dateStr === today) cls = 'today';
-    const hasWeight = data.weights.some(w => w.date === dateStr);
-    const hasCheckup = data.checkups.some(c => c.date === dateStr);
-    const hasDiary = data.diaries.some(d => d.date === dateStr);
-    const hasHabit = data.habits.some(h => h.dates[dateStr]);
-    const hasPlan = data.checkupPlans.some(p => p.date === dateStr);
-    let dots = '<div class="dots">';
-    if (hasWeight) dots += '<span class="dot weight"></span>';
-    if (hasCheckup) dots += '<span class="dot checkup"></span>';
-    if (hasDiary) dots += '<span class="dot diary"></span>';
-    if (hasHabit) dots += '<span class="dot habit"></span>';
-    if (hasPlan) dots += '<span class="dot" style="background:var(--primary-light)"></span>';
-    dots += '</div>';
-    html += '<div class="calendar-day ' + cls + '">' + d + dots + '</div>';
+    if (dateStr === selectedCalendarDate) cls += ' selected-day';
+
+    const summary = getCalendarDaySummary(dateStr, data);
+    html += '<div class="calendar-day ' + cls + '" onclick="selectCalendarDate(\'' + dateStr + '\')">' +
+      '<div>' + d + '</div>' +
+      '<div class="dots">' + summary.dots + '</div>' +
+      '<div style="position:absolute;bottom:2px;left:0;right:0;font-size:10px;line-height:1.1;transform:scale(0.9);">' + summary.smallText + '</div>' +
+    '</div>';
   }
+
   const remaining = (7 - ((firstDay + daysInMonth) % 7)) % 7;
   for (let i = 1; i <= remaining; i++) {
     html += '<div class="calendar-day other-month">' + i + '</div>';
   }
+
   grid.innerHTML = html;
+  if (detail) detail.innerHTML = renderCalendarDetail(selectedCalendarDate, data);
 }
+
+function selectCalendarDate(dateStr) {
+  selectedCalendarDate = dateStr;
+  refreshCalendar();
+}
+
 function changeMonth(delta) {
   calendarDate.setMonth(calendarDate.getMonth() + delta);
   refreshCalendar();
