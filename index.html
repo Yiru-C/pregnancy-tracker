@@ -222,6 +222,39 @@ body {
 .calendar-day .dot.diary { background: var(--success); } .calendar-day .dot.habit { background: var(--danger); }
 .calendar-day.today .dot { border: 1px solid rgba(255,255,255,0.5); }
 
+#page-calendar {
+  overflow-x: hidden;
+}
+
+#page-calendar .card {
+  overflow-x: hidden;
+}
+
+#page-calendar .calendar-grid {
+  width: 100%;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+#page-calendar .calendar-day {
+  min-width: 0;
+  width: 100%;
+}
+
+.calendar-day.selected-day {
+  background: rgba(155, 184, 212, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(155, 184, 212, 0.22);
+  color: var(--primary-darker);
+}
+
+.calendar-day.today.selected-day {
+  background: rgba(155, 184, 212, 0.24);
+}
+
+#page-calendar .tabs {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* ===== 心情表情 ===== */
 .mood-options { display: flex; gap: 12px; flex-wrap: wrap; }
 .mood-option {
@@ -1475,15 +1508,34 @@ function formatDate(d) {
   const date = new Date(d);
   return date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
 }
+function lunarDayToChinese(day) {
+  const n = Number(day);
+  const map = {
+    1: '初一', 2: '初二', 3: '初三', 4: '初四', 5: '初五',
+    6: '初六', 7: '初七', 8: '初八', 9: '初九', 10: '初十',
+    11: '十一', 12: '十二', 13: '十三', 14: '十四', 15: '十五',
+    16: '十六', 17: '十七', 18: '十八', 19: '十九', 20: '二十',
+    21: '廿一', 22: '廿二', 23: '廿三', 24: '廿四', 25: '廿五',
+    26: '廿六', 27: '廿七', 28: '廿八', 29: '廿九', 30: '三十'
+  };
+  return map[n] || String(day);
+}
+
 function getChineseLunarDate(dateStr) {
   try {
     const d = new Date(dateStr + 'T12:00:00');
-    const lunar = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', {
+    const raw = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
-    }).format(d);
-    return '农历' + lunar.replace(/\s+/g, '');
+    }).format(d).replace(/\s+/g, '');
+
+    const body = raw.replace(/^\d{4}/, '');
+    const m = body.match(/^(.+?年)(.+?月)(\d+)$/);
+    if (m) {
+      return '农历' + m[1] + m[2] + lunarDayToChinese(m[3]);
+    }
+    return '农历' + body.replace(/(\d+)$/, (_, n) => lunarDayToChinese(n));
   } catch (e) {
     return '';
   }
@@ -2578,13 +2630,9 @@ function refreshDaily() {
   const today = formatDate(new Date());
 
   const todos = data.todos.filter(t => isTodoDueOnDate(t, today));
-  document.getElementById('todoList').innerHTML = todos.length ? todos.map(t =>
-    '<div class="list-item">' +
-      '<div class="checkbox ' + (isTodoDone(t, today) ? 'checked' : '') + '" onclick="toggleTodoPlan(' + t.id + ', \'' + today + '\')"></div>' +
-      '<span style="flex:1;' + (isTodoDone(t, today) ? 'text-decoration:line-through;color:var(--text-light)' : '') + '">' + t.text + '</span>' +
-      '<span class="tag tag-primary">' + getRepeatLabel(t) + '</span>' +
-    '</div>'
-  ).join('') : '<div class="empty-state"><div class="empty-state-icon">📝</div><div>今天没有待办</div></div>';
+  document.getElementById('todoList').innerHTML = todos.length
+    ? todos.map((t, idx) => renderTodoItem(t, today, idx, todos.length)).join('')
+    : '<div class="empty-state"><div class="empty-state-icon">📝</div><div>今天没有待办</div></div>';
 
   const habitHtml = data.habits.map(h =>
     '<div class="habit-item ' + (h.dates[today] ? 'done' : '') + '" onclick="toggleHabit(' + h.id + ')">' +
@@ -2599,12 +2647,52 @@ function categoryLabel(c) {
   return map[c] || '其他';
 }
 function toggleTodo(id) {
-  const data = getData();
-  const todo = data.todos.find(t => t.id === id);
-  if (todo) { todo.done = !todo.done; saveData(data); refreshDaily(); refreshDashboard(); }
+  const today = formatDate(new Date());
+  toggleTodoPlan(id, today);
 }
+
+function moveTodo(id, delta) {
+  const data = getData();
+  const index = data.todos.findIndex(t => t.id === id);
+  const next = index + delta;
+  if (index < 0 || next < 0 || next >= data.todos.length) return;
+  [data.todos[index], data.todos[next]] = [data.todos[next], data.todos[index]];
+  saveData(data);
+  refreshDaily();
+  refreshDashboard();
+  refreshCalendar();
+}
+
 function deleteTodo(id) {
-  const data = getData(); data.todos = data.todos.filter(t => t.id !== id); saveData(data); refreshDaily(); refreshDashboard();
+  if (!confirm('确定删除这个待办吗？')) return;
+  const data = getData();
+  data.todos = data.todos.filter(t => t.id !== id);
+  saveData(data);
+  refreshDaily();
+  refreshDashboard();
+  refreshCalendar();
+}
+
+function renderTodoItem(todo, today, index, total) {
+  const done = isTodoDone(todo, today);
+  const textStyle = done ? 'text-decoration:line-through;color:var(--text-light)' : '';
+  return `
+    <div class="list-item" style="align-items:flex-start;">
+      <div class="checkbox ${done ? 'checked' : ''}" onclick="toggleTodoPlan(${todo.id}, '${today}')"></div>
+      <div style="flex:1;min-width:0;">
+        <div style="${textStyle}">${todo.text}</div>
+        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <span class="tag tag-primary">${getRepeatLabel(todo)}</span>
+          ${todo.endDate ? `<span class="tag">至 ${todo.endDate}</span>` : ''}
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;flex-shrink:0;">
+        <button class="btn btn-sm btn-secondary" onclick="moveTodo(${todo.id}, -1)" ${index === 0 ? 'disabled style="opacity:.45;cursor:not-allowed;"' : ''}>↑</button>
+        <button class="btn btn-sm btn-secondary" onclick="moveTodo(${todo.id}, 1)" ${index === total - 1 ? 'disabled style="opacity:.45;cursor:not-allowed;"' : ''}>↓</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteTodo(${todo.id})">删</button>
+      </div>
+    </div>
+  `;
 }
 function toggleHabit(id) {
   const data = getData();
@@ -2830,14 +2918,27 @@ function renderCalendarDetail(dateStr, data) {
 
 function renderThreeDayCard(dateStr, data) {
   const summary = getCalendarDaySummary(dateStr, data);
+  const isSelected = dateStr === selectedCalendarDate;
+
   return `
-    <div class="card" style="min-height:180px;">
+    <div class="card" style="
+      min-height:180px;
+      background:${isSelected ? 'rgba(155, 184, 212, 0.14)' : 'var(--card-bg)'};
+      border:${isSelected ? '1px solid rgba(155, 184, 212, 0.22)' : 'none'};
+      box-shadow:${isSelected ? '0 4px 16px rgba(155, 184, 212, 0.12)' : 'var(--shadow)'};
+    ">
       <div class="card-header">
         <div class="card-title">${dateStr}</div>
       </div>
-      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">${getChineseLunarDate(dateStr)}</div>
-      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">${getPregnancyWeek(data.settings.dueDate) ? '孕期信息已计算' : '请先设置预产期'}</div>
-      <div style="font-size:12px;line-height:1.7;color:var(--text-primary);">${summary.smallText || '无计划'}</div>
+      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
+        ${getChineseLunarDate(dateStr)}
+      </div>
+      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
+        ${getPregnancyWeek(data.settings.dueDate) ? '孕期信息已计算' : '请先设置预产期'}
+      </div>
+      <div style="font-size:12px;line-height:1.7;color:var(--text-primary);">
+        ${summary.smallText || '无计划'}
+      </div>
     </div>
   `;
 }
