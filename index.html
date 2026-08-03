@@ -1765,6 +1765,92 @@ function planTouchesDate(plan, dateStr, dueDateStr) {
   const t = getPlanTargetDate(p, dueDateStr);
   return t === dateStr;
 }
+function getRepeatLabel(todo) {
+  switch (todo.repeatType) {
+    case 'daily':
+      return '每日';
+    case 'weekly':
+      return '每周';
+    case 'weeklyDays':
+      return '每周特定日';
+    case 'monthly':
+      return '每月';
+    default:
+      return '不重复';
+  }
+}
+
+function getWeekdayIndex(dateStr) {
+  return parseDate(dateStr).getDay(); // 0=日,1=一...6=六
+}
+
+function isTodoDueOnDate(todo, dateStr) {
+  if (!todo || !dateStr) return false;
+
+  const startDate = todo.startDate || todo.date || dateStr;
+  if (dateStr < startDate) return false;
+  if (todo.endDate && dateStr > todo.endDate) return false;
+
+  const repeatType = todo.repeatType || 'none';
+
+  if (repeatType === 'none') {
+    return dateStr === startDate;
+  }
+
+  if (repeatType === 'daily') {
+    return true;
+  }
+
+  if (repeatType === 'weekly') {
+    const startWeekday = getWeekdayIndex(startDate);
+    return getWeekdayIndex(dateStr) === startWeekday;
+  }
+
+  if (repeatType === 'weeklyDays') {
+    const days = Array.isArray(todo.repeatDays) ? todo.repeatDays.map(Number) : [];
+    return days.includes(getWeekdayIndex(dateStr));
+  }
+
+  if (repeatType === 'monthly') {
+    const day = parseInt(dateStr.slice(8, 10), 10);
+    return day === Number(todo.monthlyDay);
+  }
+
+  return false;
+}
+
+function isTodoDone(todo, dateStr) {
+  if (!todo) return false;
+
+  if (todo.repeatType === 'none') {
+    return !!todo.done;
+  }
+
+  return Array.isArray(todo.completedDates) && todo.completedDates.includes(dateStr);
+}
+
+function toggleTodoPlan(id, dateStr) {
+  const data = getData();
+  const todo = data.todos.find(t => t.id === id);
+  if (!todo) return;
+
+  if (todo.repeatType === 'none') {
+    todo.done = !todo.done;
+  } else {
+    if (!Array.isArray(todo.completedDates)) todo.completedDates = [];
+    const idx = todo.completedDates.indexOf(dateStr);
+    if (idx >= 0) {
+      todo.completedDates.splice(idx, 1);
+    } else {
+      todo.completedDates.push(dateStr);
+    }
+  }
+
+  saveData(data);
+  refreshDaily();
+  refreshDashboard();
+  refreshCalendar();
+}
 // ==================== 导航 ====================
 let currentPage = 'dashboard';
 
