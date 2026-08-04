@@ -3303,7 +3303,45 @@ document.addEventListener('DOMContentLoaded', function() {
   refreshDashboard();
   // 注册Service Worker
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(function(err) { console.log('SW registration failed', err); });
+    window.addEventListener('load', async function () {
+      try {
+        const reg = await navigator.serviceWorker.register('./sw.js');
+  
+        // 页面打开时立即检查更新
+        reg.update();
+  
+        // 每小时检查一次更新
+        setInterval(function () {
+          reg.update();
+        }, 60 * 60 * 1000);
+  
+        // 新版本安装完成后自动刷新页面
+        if (reg.waiting) {
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+  
+        reg.addEventListener('updatefound', function () {
+          const worker = reg.installing;
+          if (!worker) return;
+  
+          worker.addEventListener('statechange', function () {
+            if (
+              worker.state === 'installed' &&
+              navigator.serviceWorker.controller
+            ) {
+              worker.postMessage({ type: 'SKIP_WAITING' });
+            }
+          });
+        });
+  
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          window.location.reload();
+        });
+  
+      } catch (err) {
+        console.error('Service Worker 注册失败：', err);
+      }
+    });
   }
 });
 </script>
