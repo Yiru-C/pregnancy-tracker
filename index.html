@@ -776,6 +776,18 @@ body {
         <h2>每日计划与打卡</h2>
         <p>坚持好习惯，为宝宝和自己加油</p>
       </div>
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="card-header">
+          <div class="card-title"><span class="icon">📅</span>选择日期</div>
+          <div class="week-badge" id="dailyDateLabel">今天</div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="changeDailyDate(-1)">‹ 前一天</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="goToToday()">今天</button>
+          <input type="date" class="form-input" id="dailyDatePicker" onchange="setDailyDate(this.value)" style="flex:1;min-width:180px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="changeDailyDate(1)">后一天 ›</button>
+        </div>
+      </div>
       <div class="grid-2">
         <div class="card">
           <div class="card-header">
@@ -1963,7 +1975,7 @@ function updateSidebarInfo() {
   const data = getData();
   const info = getPregnancyWeek(data.settings.dueDate);
   if (info) {
-    document.getElementById('sidebarWeek').textContent = info.week > 0 ? info.week + '+' + info.day : '--';
+    document.getElementById('sidebarWeek').textContent = info.week > 0 ? info.week + '周' + info.day + '天' : '--';
     document.getElementById('sidebarCountdown').textContent = info.daysLeft > 0 ? '还有 ' + info.daysLeft + ' 天' : '已到达预产期';
   } else {
     document.getElementById('sidebarWeek').textContent = '--';
@@ -2008,7 +2020,7 @@ function refreshDashboard() {
 
   document.getElementById('dashDays').textContent = info ? info.daysPassed : '--';
   document.getElementById('dashLeft').textContent = info ? Math.max(0, info.daysLeft) : '--';
-  document.getElementById('dashWeek').textContent = info && info.week >= 0 ? info.week + '+' + info.day : '--';
+  document.getElementById('dashWeek').textContent = info && info.week >= 0 ? info.week + '周' + info.day + '天' : '--';
 
   const todayWeight = data.weights.find(w => w.date === today);
   document.getElementById('dashWeight').textContent = todayWeight ? todayWeight.value : '--';
@@ -2017,15 +2029,11 @@ function refreshDashboard() {
   let nextDays = null;
   const allFuture = [];
   data.checkupPlans.forEach(p => {
-    if (p.date) {
-      const d = Math.ceil((parseDate(p.date) - new Date()) / 86400000);
-      if (d >= 0) allFuture.push({ date: p.date, days: d, title: p.title });
-    } else {
-      const est = weekToDate(p.week, data.settings.dueDate);
-      if (est) {
-        const d = Math.ceil((parseDate(est) - new Date()) / 86400000);
-        if (d >= 0) allFuture.push({ date: est, days: d, title: p.title });
-      }
+    if (p.completed) return;
+    const targetDate = getPlanTargetDate(p, data.settings.dueDate);
+    if (targetDate) {
+      const d = Math.ceil((parseDate(targetDate) - new Date()) / 86400000);
+      if (d >= 0) allFuture.push({ date: targetDate, days: d, title: p.title });
     }
   });
   data.checkups.forEach(c => {
@@ -2092,6 +2100,7 @@ function refreshDashboard() {
 // ==================== 体重管理 ====================
 let weightViewMode = 'day';
 let historyViewMode = 'day';
+let selectedDailyDate = formatDate(new Date());
 
 function switchWeightView(mode) {
   weightViewMode = mode;
@@ -2554,6 +2563,7 @@ function refreshCheckup() {
   const planList = document.getElementById('checkupPlanList');
   const sortedPlans = [...data.checkupPlans]
     .map(getPlanNormalized)
+    .filter(p => !p.completed)
     .sort((a, b) => {
       const da = getPlanTargetDate(a, dueDate) || '9999-12-31';
       const db = getPlanTargetDate(b, dueDate) || '9999-12-31';
@@ -2584,6 +2594,7 @@ function refreshCheckup() {
 
   const allFuture = [];
   data.checkupPlans.forEach(p => {
+    if (p.completed) return;
     const d = getPlanTargetDate(p, dueDate);
     if (d) {
       const days = Math.ceil((parseDate(d) - new Date()) / 86400000);
@@ -2625,23 +2636,65 @@ function refreshCheckup() {
   ).join('') : '<div class="empty-state"><div class="empty-state-icon">🏥</div><div>还没有产检记录</div></div>';
 }
 // ==================== 每日计划 ====================
+
 function refreshDaily() {
   const data = getData();
   const today = formatDate(new Date());
+  const activeDate = selectedDailyDate || today;
 
-  const todos = data.todos.filter(t => isTodoDueOnDate(t, today));
+  const picker = document.getElementById('dailyDatePicker');
+  if (picker) picker.value = activeDate;
+  const label = document.getElementById('dailyDateLabel');
+  if (label) label.textContent = activeDate === today ? '今天' : activeDate;
+
+  const todos = data.todos.filter(t => isTodoDueOnDate(t, activeDate));
   document.getElementById('todoList').innerHTML = todos.length
-    ? todos.map((t, idx) => renderTodoItem(t, today, idx, todos.length)).join('')
-    : '<div class="empty-state"><div class="empty-state-icon">📝</div><div>今天没有待办</div></div>';
+    ? todos.map((t, idx) => renderTodoItem(t, activeDate, idx, todos.length)).join('')
+    : '<div class="empty-state"><div class="empty-state-icon">📝</div><div>' + (activeDate === today ? '今天没有待办' : '当天没有待办') + '</div></div>';
 
-  const habitHtml = data.habits.map(h =>
-    '<div class="habit-item ' + (h.dates[today] ? 'done' : '') + '" onclick="toggleHabit(' + h.id + ')">' +
-      '<div class="habit-icon">' + h.icon + '</div>' +
-      '<div class="habit-name">' + h.name + '</div>' +
-    '</div>'
-  ).join('');
+  const habitHtml = data.habits.map(h => `
+    <div class="habit-item ${h.dates[activeDate] ? 'done' : ''}" onclick="toggleHabitOnDate(${h.id}, '${activeDate}')">
+      <div class="habit-actions" onclick="event.stopPropagation()">
+        <button onclick="openEditHabitIcon(${h.id})">✏️</button>
+        <button onclick="deleteHabit(${h.id})">🗑️</button>
+      </div>
+      <div class="habit-icon">${h.icon}</div>
+      <div class="habit-name">${h.name}</div>
+    </div>
+  `).join('');
   document.getElementById('habitGrid').innerHTML = habitHtml;
 }
+
+function changeDailyDate(delta) {
+  const base = parseDate(selectedDailyDate || formatDate(new Date()));
+  base.setDate(base.getDate() + delta);
+  selectedDailyDate = formatDate(base);
+  refreshDaily();
+}
+
+function setDailyDate(dateStr) {
+  if (!dateStr) return;
+  selectedDailyDate = dateStr;
+  refreshDaily();
+}
+
+function goToToday() {
+  selectedDailyDate = formatDate(new Date());
+  refreshDaily();
+}
+
+function toggleHabitOnDate(id, dateStr) {
+  const data = getData();
+  const habit = data.habits.find(h => h.id === id);
+  if (habit) {
+    habit.dates[dateStr] = !habit.dates[dateStr];
+    saveData(data);
+    refreshDaily();
+    refreshDashboard();
+    refreshCalendar();
+  }
+}
+
 function categoryLabel(c) {
   const map = { health: '健康', diet: '饮食', exercise: '运动', prep: '准备', other: '其他' };
   return map[c] || '其他';
@@ -2698,11 +2751,11 @@ function toggleHabit(id) {
   const data = getData();
   const today = formatDate(new Date());
   const habit = data.habits.find(h => h.id === id);
-  if (habit) { habit.dates[today] = !habit.dates[today]; saveData(data); refreshDaily(); refreshDashboard(); }
+  if (habit) { habit.dates[today] = !habit.dates[today]; saveData(data); refreshDaily(); refreshDashboard(); refreshCalendar(); }
 }
 function deleteHabit(id) {
   if (!confirm('确定删除这个习惯打卡吗？')) return;
-  const data = getData(); data.habits = data.habits.filter(h => h.id !== id); saveData(data); refreshDaily(); refreshDashboard();
+  const data = getData(); data.habits = data.habits.filter(h => h.id !== id); saveData(data); refreshDaily(); refreshDashboard(); refreshCalendar();
 }
 function openEditHabitIcon(id) {
   const data = getData();
@@ -2710,11 +2763,15 @@ function openEditHabitIcon(id) {
   if (!habit) return;
   document.getElementById('editHabitId').value = id;
   renderIconGrid('editIconGrid', habit.icon, function(icon) {
-    habit.icon = icon; saveData(data); closeModal('editHabitIconModal'); refreshDaily(); refreshDashboard();
+    habit.icon = icon; saveData(data); closeModal('editHabitIconModal'); refreshDaily(); refreshDashboard(); refreshCalendar();
   });
   openModal('editHabitIconModal');
 }
-function openTodoModal() { openModal('todoModal'); }
+function openTodoModal() {
+  openModal('todoModal');
+  const start = document.getElementById('todoStartDate');
+  if (start) start.value = selectedDailyDate || formatDate(new Date());
+}
 function openHabitModal() { openModal('habitModal'); }
 
 document.getElementById('todoForm').addEventListener('submit', function(e) {
@@ -2729,7 +2786,7 @@ document.getElementById('todoForm').addEventListener('submit', function(e) {
     id: Date.now(),
     text: document.getElementById('todoText').value,
     category: document.getElementById('todoCategory').value,
-    startDate: document.getElementById('todoStartDate').value || formatDate(new Date()),
+    startDate: document.getElementById('todoStartDate').value || selectedDailyDate || formatDate(new Date()),
     repeatType: repeatType,
     repeatDays: repeatType === 'weeklyDays' ? repeatDays : [],
     monthlyDay: repeatType === 'monthly' ? monthlyDay : null,
@@ -2851,6 +2908,7 @@ function viewDiary(id) {}
 
 
 // ==================== 日历 ====================
+
 let calendarDate = new Date();
 let calendarViewMode = 'month';
 let selectedCalendarDate = formatDate(new Date());
@@ -2871,19 +2929,19 @@ function getCalendarDaySummary(dateStr, data) {
 
   return {
     dots,
-    smallText: `${plans.length ? '计' + plans.length : ''}${todos.length ? '待' + todos.length : ''}`.trim()
+    smallText: todos.length ? '待' + todos.length : ''
   };
 }
 
 function renderCalendarDetail(dateStr, data) {
   const due = data.settings.dueDate;
-  const wd = getPregnancyWeek(due);
-  const dayInfo = wd ? getRecordWeekInfo(dateStr, due) : null;
+  const dayInfo = due ? getRecordWeekInfo(dateStr, due) : null;
   const infoText = dayInfo ? `孕${dayInfo.weekInt}周${dayInfo.day % 7}天` : '未设置预产期';
   const lunarText = getChineseLunarDate(dateStr);
 
-  const isPast = dateStr < formatDate(new Date());
-  const isFuture = dateStr > formatDate(new Date());
+  const today = formatDate(new Date());
+  const isPast = dateStr < today;
+  const isFuture = dateStr > today;
   const plans = data.checkupPlans.filter(p => getPlanTargetDate(p, due) === dateStr);
   const todos = data.todos.filter(t => isTodoDueOnDate(t, dateStr));
   const checkups = data.checkups.filter(c => c.date === dateStr);
@@ -2927,14 +2985,14 @@ function renderThreeDayCard(dateStr, data) {
       border:${isSelected ? '1px solid rgba(155, 184, 212, 0.22)' : 'none'};
       box-shadow:${isSelected ? '0 4px 16px rgba(155, 184, 212, 0.12)' : 'var(--shadow)'};
     ">
-      <div class="card-header">
+      <div class="card-header" style="margin-bottom:12px;">
         <div class="card-title">${dateStr}</div>
       </div>
       <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
         ${getChineseLunarDate(dateStr)}
       </div>
-      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
-        ${getPregnancyWeek(data.settings.dueDate) ? '孕期信息已计算' : '请先设置预产期'}
+      <div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;min-height:10px;">
+        ${summary.dots}
       </div>
       <div style="font-size:12px;line-height:1.7;color:var(--text-primary);">
         ${summary.smallText || '无计划'}
@@ -2942,7 +3000,7 @@ function renderThreeDayCard(dateStr, data) {
     </div>
   `;
 }
-  
+
 function refreshCalendar() {
   const data = getData();
   const grid = document.getElementById('calendarGrid');
@@ -2951,8 +3009,13 @@ function refreshCalendar() {
   const m = calendarDate.getMonth();
 
   document.getElementById('calendarMonth').textContent = y + '年 ' + (m + 1) + '月';
+  document.getElementById('calendarMonthBtn').classList.toggle('active', calendarViewMode === 'month');
+  document.getElementById('calendar3DayBtn').classList.toggle('active', calendarViewMode === '3day');
 
   if (calendarViewMode === '3day') {
+    grid.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))';
+    grid.style.gap = '12px';
+
     const center = parseDate(selectedCalendarDate);
     const dates = [];
     for (let i = -1; i <= 1; i++) {
@@ -2965,6 +3028,9 @@ function refreshCalendar() {
     if (detail) detail.innerHTML = renderCalendarDetail(selectedCalendarDate, data);
     return;
   }
+
+  grid.style.gridTemplateColumns = 'repeat(7, minmax(0, 1fr))';
+  grid.style.gap = '6px';
 
   const firstDay = new Date(y, m, 1).getDay();
   const daysInMonth = new Date(y, m + 1, 0).getDate();
@@ -3001,11 +3067,15 @@ function refreshCalendar() {
 
 function selectCalendarDate(dateStr) {
   selectedCalendarDate = dateStr;
+  calendarDate = parseDate(dateStr);
   refreshCalendar();
 }
 
 function changeMonth(delta) {
-  calendarDate.setMonth(calendarDate.getMonth() + delta);
+  const base = calendarViewMode === '3day' ? parseDate(selectedCalendarDate || formatDate(new Date())) : new Date(calendarDate);
+  base.setMonth(base.getMonth() + delta);
+  calendarDate = base;
+  if (calendarViewMode === '3day') selectedCalendarDate = formatDate(base);
   refreshCalendar();
 }
 
