@@ -478,6 +478,58 @@ body {
 .weight-chart-inner { position:relative;height:320px;min-width:100%; }
 .weight-chart-hint { text-align:center;font-size:11px;color:var(--text-light);margin-top:8px; }
 .diary-edit-actions { display:flex;justify-content:flex-end;margin-top:12px; }
+
+/* 修复体重图表撑宽手机页面 */
+.main-content,
+#page-weight,
+#page-weight .card,
+#page-weight .grid-2 > *,
+#page-weight .grid-3 > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#page-weight .weight-chart-scroll {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+#page-weight .weight-chart-inner {
+  width: 100% !important;
+  min-width: 0;
+  max-width: 100%;
+  height: 320px;
+}
+
+#page-weight #weightChart {
+  display: block;
+  max-width: 100%;
+}
+
+.weight-chart-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.weight-chart-pagination button {
+  padding: 7px 12px;
+  min-height: 34px;
+}
+
+#weightChartPosition {
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 85px;
+  text-align: center;
+}
+
 </style>
 </head>
 <body>
@@ -3357,6 +3409,364 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 });
+
+/* ===== 体重图表与产检孕周修复补丁 ===== */
+(function () {
+  'use strict';
+
+  // 统一日期转换，避免夏令时导致的日期偏移
+  dateToWeekDay = function(dateStr, dueDateStr) {
+    if (!dateStr || !dueDateStr) return null;
+    const days = 280 - pregnancyDaysBetween(dateStr, dueDateStr);
+    if (!Number.isFinite(days)) return null;
+    return {
+      week: Math.floor(days / 7),
+      day: ((days % 7) + 7) % 7
+    };
+  };
+
+  weekDayToDate = function(week, day, dueDateStr) {
+    if (!dueDateStr) return '';
+    const due = pregnancyDayNumber(dueDateStr);
+    if (!Number.isFinite(due)) return '';
+    const target = due - 280 + numOrZero(week) * 7 + numOrZero(day);
+    return new Date(target * 86400000).toISOString().slice(0, 10);
+  };
+
+  function calculatedWeek(dateStr, dueDateStr) {
+    const wd = dateToWeekDay(dateStr, dueDateStr);
+    return wd ? wd.week + '周' + wd.day + '天' : '';
+  }
+
+  function updateCheckupWeek() {
+    const date = document.getElementById('cDate');
+    const week = document.getElementById('cWeek');
+    if (!date || !week) return;
+
+    const dueDate = getData().settings.dueDate;
+    if (date.value && dueDate) {
+      week.value = calculatedWeek(date.value, dueDate);
+      week.readOnly = true;
+    } else {
+      week.readOnly = false;
+    }
+  }
+
+  // 从产检规划生成记录时，以实际产检日期为准
+  const originalCompletePlan = completeCheckupPlan;
+  window.completeCheckupPlan = function(id) {
+    originalCompletePlan(id);
+    updateCheckupWeek();
+  };
+
+  // 历史记录也根据日期重新显示孕周，不改动已保存的数据
+  const originalRefreshCheckup = refreshCheckup;
+  window.refreshCheckup = function() {
+    originalRefreshCheckup();
+
+    const data = getData();
+    if (!data.settings.dueDate) return;
+
+    const records = [...data.checkups].sort(
+      (a, b) => b.date.localeCompare(a.date)
+    );
+
+    const badges = document.querySelectorAll(
+      '#checkupRecords .diary-card .tag'
+    );
+
+    records.forEach((record, index) => {
+      if (badges[index]) {
+        badges[index].textContent =
+          calculatedWeek(record.date, data.settings.dueDate) ||
+          record.week ||
+          '--';
+      }
+    });
+  };
+
+  // 固定宽度的图表：保存全部历史，显示其中一个窗口
+  let chartSeries = null;
+  let chartEnd = 0;
+
+  function updateChartWindow() {
+    const chart = window.weightChartInstance;
+    if (!chart || !chartSeries) return;
+
+    const total = chartSeries.labels.length;
+    const count = Math.min(chartSeries.windowSize, total);
+    chartEnd = Math.max(count, Math.min(total, chartEnd));
+    const start = Math.max(0, chartEnd - count);
+
+    chart.data.labels = chartSeries.labels.slice(start, chartEnd);
+
+    chart.data.datasets[0].data =
+      chartSeries.lower.slice(start, chartEnd);
+
+    chart.data.datasets[1].data =
+      chartSeries.upper.slice(start, chartEnd);
+
+    chart.data.datasets[2].data =
+      chartSeries.values.slice(start, chartEnd);
+
+    chart.data.datasets[2].pointBackgroundColor =
+      chartSeries.colors.slice(start, chartEnd);
+
+    chart.data.datasets[2].pointBorderColor =
+      chartSeries.colors.slice(start, chartEnd);
+
+    chart.update('none');
+
+    const label = document.getElementById('weightChartPosition');
+    const prev = document.getElementById('weightChartPrev');
+    const next = document.getElementById('weightChartNext');
+
+    if (label) {
+      label.textContent = total
+        ? (start + 1) + '–' + chartEnd + ' / ' + total
+        : '暂无记录';
+    }
+    if (prev) prev.disabled = start === 0;
+    if (next) next.disabled = chartEnd >= total;
+  }
+
+  window.shiftWeightChart = function(direction) {
+    if (!chartSeries) return;
+    const step = Math.max(1, Math.floor(chartSeries.windowSize / 2));
+    const count = Math.min(
+      chartSeries.windowSize,
+      chartSeries.labels.length
+    );
+    chartEnd = Math.max(
+      count,
+      Math.min(chartSeries.labels.length, chartEnd + direction * step)
+    );
+    updateChartWindow();
+  };
+
+  window.renderWeightChart = function() {
+    if (typeof Chart === 'undefined') return;
+
+    const data = getData();
+    const canvas = document.getElementById('weightChart');
+    const wrapper = document.getElementById('weightChartScroll');
+    const inner = document.getElementById('weightChartInner');
+    const selector = document.getElementById('weightChartRange');
+
+    if (!canvas || !wrapper || !inner) return;
+
+    if (window.weightChartInstance) {
+      window.weightChartInstance.destroy();
+      window.weightChartInstance = null;
+    }
+
+    inner.style.width = '100%';
+    inner.style.maxWidth = '100%';
+
+    const pre = Number(data.settings.preWeight) || 0;
+    const height = Number(data.settings.height) || 0;
+    const due = data.settings.dueDate;
+    const guide = pre && height
+      ? getWeightGuidelines(pre / ((height / 100) ** 2))
+      : null;
+
+    const weights = [...data.weights].sort(
+      (a, b) => a.date.localeCompare(b.date)
+    );
+
+    let labels = [], values = [], weeks = [];
+
+    if (weightViewMode === 'day') {
+      labels = weights.map(w => w.date);
+      values = weights.map(w => Number(w.value));
+      weeks = weights.map(w => {
+        const info = getRecordWeekInfo(w.date, due);
+        return info ? info.week : null;
+      });
+    } else {
+      const grouped = {};
+      weights.forEach(w => {
+        const info = getRecordWeekInfo(w.date, due);
+        if (!info) return;
+        const week = Math.floor(info.week);
+        if (!grouped[week]) grouped[week] = [];
+        grouped[week].push(Number(w.value));
+      });
+
+      weeks = Object.keys(grouped).map(Number).sort((a, b) => a - b);
+      labels = weeks.map(w => '孕' + w + '周');
+      values = weeks.map(w => {
+        const arr = grouped[w];
+        return arr.reduce((a, b) => a + b, 0) / arr.length;
+      });
+    }
+
+    let lower = [], upper = [], colors = [];
+
+    weeks.forEach((week, i) => {
+      if (guide && week !== null) {
+        const rec = getRecommendedGainAtWeek(guide, week);
+        lower.push(pre + rec.min);
+        upper.push(pre + rec.max);
+
+        const status = evaluateWeight(
+          values[i] - pre, rec.min, rec.max
+        );
+        colors.push(
+          status === 'high' ? '#E8A0A0' :
+          status === 'low' ? '#A0C0E0' :
+          '#9BB8D4'
+        );
+      } else {
+        lower.push(null);
+        upper.push(null);
+        colors.push('#9BB8D4');
+      }
+    });
+
+    // 查看范围决定可以浏览多少条历史数据
+    const range = selector ? selector.value : '20';
+    if (range !== 'all') {
+      const n = parseInt(range, 10);
+      labels = labels.slice(-n);
+      values = values.slice(-n);
+      lower = lower.slice(-n);
+      upper = upper.slice(-n);
+      colors = colors.slice(-n);
+    }
+
+    chartSeries = {
+      labels, values, lower, upper, colors,
+      windowSize: wrapper.clientWidth < 550 ? 7 : 12
+    };
+    chartEnd = labels.length;
+
+    window.weightChartInstance = new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: '推荐下限',
+            data: [],
+            borderColor: '#9BB89B',
+            borderDash: [5, 5],
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.3
+          },
+          {
+            label: '推荐上限',
+            data: [],
+            borderColor: '#C4A0A0',
+            borderDash: [5, 5],
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: '-1',
+            backgroundColor: 'rgba(155,184,155,0.08)',
+            tension: 0.3
+          },
+          {
+            label: '体重',
+            data: [],
+            borderColor: '#9BB8D4',
+            borderWidth: 2,
+            tension: 0.3,
+            pointRadius: 2.8,
+            pointHoverRadius: 5,
+            pointHitRadius: 12,
+            pointBackgroundColor: [],
+            pointBorderColor: []
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: {
+          mode: 'index',
+          intersect: false
+        },
+        plugins: {
+          legend: { display: false }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: {
+              autoSkip: false,
+              maxRotation: 45,
+              font: { size: 10 }
+            }
+          },
+          y: {
+            grid: { color: '#f0f0f0' }
+          }
+        }
+      }
+    });
+
+    updateChartWindow();
+
+    // 支持手机触摸左右滑动
+    let startX = null;
+
+    wrapper.ontouchstart = function(e) {
+      if (e.touches.length === 1) {
+        startX = e.touches[0].clientX;
+      }
+    };
+
+    wrapper.ontouchend = function(e) {
+      if (startX === null) return;
+      const delta = e.changedTouches[0].clientX - startX;
+      startX = null;
+
+      if (Math.abs(delta) > 35) {
+        shiftWeightChart(delta > 0 ? -1 : 1);
+      }
+    };
+
+    wrapper.ontouchcancel = function() {
+      startX = null;
+    };
+  };
+
+  // 在图表下面自动加入前后翻页按钮
+  document.addEventListener('DOMContentLoaded', function() {
+    const wrapper = document.getElementById('weightChartScroll');
+    if (wrapper && !document.getElementById('weightChartPosition')) {
+      const nav = document.createElement('div');
+      nav.className = 'weight-chart-pagination';
+      nav.innerHTML =
+        '<button type="button" id="weightChartPrev" class="btn btn-secondary btn-sm" onclick="shiftWeightChart(-1)">‹ 较早</button>' +
+        '<span id="weightChartPosition">--</span>' +
+        '<button type="button" id="weightChartNext" class="btn btn-secondary btn-sm" onclick="shiftWeightChart(1)">较新 ›</button>';
+      wrapper.insertAdjacentElement('afterend', nav);
+    }
+
+    const date = document.getElementById('cDate');
+    const form = document.getElementById('checkupForm');
+
+    if (date) {
+      date.addEventListener('change', updateCheckupWeek);
+      updateCheckupWeek();
+    }
+
+    // 在原有的保存事件运行前，先纠正孕周
+    if (form) {
+      form.addEventListener('submit', updateCheckupWeek, true);
+    }
+
+    const settings = document.getElementById('settingsForm');
+    if (settings) {
+      settings.addEventListener('submit', function() {
+        setTimeout(updateCheckupWeek, 0);
+      });
+    }
+  });
+})();
 </script>
 </body>
 </html>
