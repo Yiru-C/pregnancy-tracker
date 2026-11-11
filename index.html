@@ -471,6 +471,13 @@ body {
   .modal { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
   .main-content { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 }
+.weight-chart-toolbar { display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-bottom:12px;flex-wrap:wrap; }
+.weight-chart-toolbar label { font-size:13px;color:var(--text-secondary); }
+.weight-chart-toolbar select { width:auto;min-width:130px;padding:8px 12px;font-size:13px;min-height:38px; }
+.weight-chart-scroll { width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;border-radius:10px; }
+.weight-chart-inner { position:relative;height:320px;min-width:100%; }
+.weight-chart-hint { text-align:center;font-size:11px;color:var(--text-light);margin-top:8px; }
+.diary-edit-actions { display:flex;justify-content:flex-end;margin-top:12px; }
 </style>
 </head>
 <body>
@@ -664,9 +671,15 @@ body {
             <button class="tab" data-wview="week" onclick="switchWeightView('week')">按孕周</button>
           </div>
         </div>
-        <div style="height: 320px;">
-          <canvas id="weightChart"></canvas>
+        <div class="weight-chart-toolbar">
+          <label for="weightChartRange">查看范围</label>
+          <select id="weightChartRange" class="form-select" onchange="renderWeightChart()">
+            <option value="10">最近10个点</option><option value="20" selected>最近20个点</option>
+            <option value="30">最近30个点</option><option value="all">全部记录</option>
+          </select>
         </div>
+        <div id="weightChartScroll" class="weight-chart-scroll"><div id="weightChartInner" class="weight-chart-inner"><canvas id="weightChart"></canvas></div></div>
+        <div class="weight-chart-hint">← 左右滑动查看历史体重 →</div>
         <div style="margin-top: 12px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; font-size: 12px; color: var(--text-secondary);">
           <span style="display:flex;align-items:center;gap:4px"><span style="width:12px;height:3px;background:#9BB8D4;border-radius:2px;display:inline-block"></span>实际体重</span>
           <span style="display:flex;align-items:center;gap:4px"><span style="width:12px;height:3px;background:#9BB89B;border-radius:2px;display:inline-block"></span>推荐下限</span>
@@ -827,7 +840,7 @@ body {
       <div class="grid-2">
         <div class="card">
           <div class="card-header">
-            <div class="card-title"><span class="icon">✏️</span>写新日记</div>
+            <div class="card-title"><span class="icon">✏️</span><span id="diaryFormTitle">写新日记</span></div>
           </div>
           <form id="diaryForm">
             <div class="form-group">
@@ -866,7 +879,8 @@ body {
               <input type="file" id="dImages" multiple accept="image/*" style="display:none" onchange="handleImageUpload(this)">
               <div class="uploaded-images" id="uploadedImages"></div>
             </div>
-            <button type="submit" class="btn btn-primary">保存日记</button>
+            <button type="submit" class="btn btn-primary" id="diarySubmitBtn">保存日记</button>
+            <button type="button" class="btn btn-secondary" id="diaryCancelEditBtn" style="display:none;margin-left:8px" onclick="cancelEditDiary()">取消编辑</button>
           </form>
         </div>
         <div>
@@ -1557,29 +1571,28 @@ function formatDateTime(d) {
   return formatDate(date) + 'T' + String(date.getHours()).padStart(2,'0') + ':' + String(date.getMinutes()).padStart(2,'0');
 }
 function parseDate(d) { return new Date(d + 'T00:00:00'); }
+function pregnancyDayNumber(dateStr) {
+  if (!dateStr) return NaN;
+  const parts = String(dateStr).slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return NaN;
+  return Math.floor(Date.UTC(parts[0], parts[1]-1, parts[2]) / 86400000);
+}
+function pregnancyDaysBetween(startDate, endDate) {
+  return pregnancyDayNumber(endDate) - pregnancyDayNumber(startDate);
+}
 function getPregnancyWeek(dueDateStr) {
   if (!dueDateStr) return null;
-  const due = parseDate(dueDateStr);
-  const now = new Date();
-  const totalDays = 280;
-  const daysLeft = Math.ceil((due - now) / 86400000);
-  const daysPassed = totalDays - daysLeft;
-  const week = Math.floor(daysPassed / 7);
-  const day = daysPassed % 7;
-  return { week, day, daysLeft, daysPassed };
+  const daysLeft = pregnancyDaysBetween(formatDate(new Date()), dueDateStr);
+  if (!Number.isFinite(daysLeft)) return null;
+  const daysPassed = 280 - daysLeft;
+  return { week: Math.floor(daysPassed / 7), day: ((daysPassed % 7)+7)%7, daysLeft, daysPassed };
 }
 function getWeekNumber(dateStr, dueDateStr) {
-  if (!dueDateStr) return '--';
-  const info = getPregnancyWeek(dueDateStr);
-  if (!info) return '--';
-  const date = parseDate(dateStr);
-  const now = new Date();
-  const diffDays = Math.round((now - date) / 86400000);
-  const targetDaysPassed = info.daysPassed - diffDays;
-  const w = Math.floor(targetDaysPassed / 7);
-  const d = targetDaysPassed % 7;
-  if (w < 0) return '孕前';
-  return w + '+' + d;
+  if (!dateStr || !dueDateStr) return '--';
+  const days = 280 - pregnancyDaysBetween(dateStr, dueDateStr);
+  if (!Number.isFinite(days)) return '--';
+  if (days < 0) return '孕前';
+  return Math.floor(days/7) + '+' + days%7;
 }
 function weekDayToDate(week, day, dueDateStr) {
   if (!dueDateStr) return '';
@@ -2127,24 +2140,20 @@ function getWeightGuidelines(bmi) {
 
 function getRecommendedGainAtWeek(guide, week) {
   if (week <= 0) return { min: 0, max: 0, mid: 0 };
+  const firstMax = guide.firstTrimesterMax;
   if (week <= 12) {
     const ratio = week / 12;
-    return { min: 0, max: Math.min(guide.firstTrimesterMax, guide.firstTrimesterMax * ratio), mid: guide.firstTrimesterMax * 0.5 * ratio };
-  } else {
-    const after12 = week - 12;
-    return { min: guide.firstTrimesterMax + after12 * guide.weeklyMin, max: guide.firstTrimesterMax + after12 * guide.weeklyMax, mid: guide.firstTrimesterMax + after12 * guide.weeklyMid };
+    return { min: 0, max: firstMax * ratio, mid: firstMax * 0.5 * ratio };
   }
+  const after12 = week - 12;
+  return { min: after12 * guide.weeklyMin, max: firstMax + after12 * guide.weeklyMax, mid: firstMax * 0.5 + after12 * guide.weeklyMid };
 }
-
 function getRecordWeekInfo(dateStr, dueDateStr) {
-  if (!dueDateStr) return null;
-  const due = parseDate(dueDateStr);
-  const lmp = new Date(due.getTime() - 280 * 86400000);
-  const record = parseDate(dateStr);
-  const days = Math.round((record - lmp) / 86400000);
+  if (!dateStr || !dueDateStr) return null;
+  const days = 280 - pregnancyDaysBetween(dateStr, dueDateStr);
+  if (!Number.isFinite(days)) return null;
   return { week: days / 7, day: days, weekInt: Math.floor(days / 7) };
 }
-
 function evaluateWeight(actual, min, max) {
   if (actual < min) return 'low';
   if (actual > max) return 'high';
@@ -2259,83 +2268,61 @@ function refreshWeightTable() {
 
 function renderWeightChart() {
   const data = getData();
-  const ctx = document.getElementById('weightChart');
-  if (!ctx) return;
-  if (window.weightChartInstance) window.weightChartInstance.destroy();
+  const canvas = document.getElementById('weightChart');
+  const inner = document.getElementById('weightChartInner');
+  const scroller = document.getElementById('weightChartScroll');
+  const rangeSelect = document.getElementById('weightChartRange');
+  if (!canvas || !inner || !scroller || typeof Chart === 'undefined') return;
+  if (window.weightChartInstance) { window.weightChartInstance.destroy(); window.weightChartInstance = null; }
   const pre = parseFloat(data.settings.preWeight) || 0;
   const height = parseFloat(data.settings.height) || 0;
-  const guide = pre && height ? getWeightGuidelines(pre / ((height/100) ** 2)) : null;
   const dueDate = data.settings.dueDate;
-
-  let labels, values, minLine, maxLine, pointColors, pointRadius;
-
+  const guide = pre && height ? getWeightGuidelines(pre / ((height/100)**2)) : null;
+  const weights = [...data.weights].sort((a,b) => a.date.localeCompare(b.date));
+  let labels=[],values=[],minLine=[],maxLine=[],pointColors=[];
   if (weightViewMode === 'day') {
-    labels = data.weights.map(w => w.date);
-    values = data.weights.map(w => w.value);
-    if (guide && dueDate) {
-      minLine = data.weights.map(w => {
-        const wInfo = getRecordWeekInfo(w.date, dueDate);
-        return wInfo ? pre + getRecommendedGainAtWeek(guide, wInfo.week).min : null;
-      });
-      maxLine = data.weights.map(w => {
-        const wInfo = getRecordWeekInfo(w.date, dueDate);
-        return wInfo ? pre + getRecommendedGainAtWeek(guide, wInfo.week).max : null;
-      });
-      pointColors = data.weights.map(w => {
-        const wInfo = getRecordWeekInfo(w.date, dueDate);
-        if (!wInfo || !guide) return '#9BB8D4';
-        const rec = getRecommendedGainAtWeek(guide, wInfo.week);
-        const actual = w.value - pre;
-        const status = evaluateWeight(actual, rec.min, rec.max);
-        return status === 'high' ? '#E8A0A0' : (status === 'low' ? '#A0C0E0' : '#9BB8D4');
-      });
-      pointRadius = data.weights.map(() => 5);
-    } else {
-      minLine = []; maxLine = []; pointColors = data.weights.map(() => '#9BB8D4'); pointRadius = data.weights.map(() => 4);
-    }
-  } else {
-    // 按孕周均值
-    const weekMap = {};
-    data.weights.forEach(w => {
-      const wInfo = getRecordWeekInfo(w.date, dueDate);
-      if (wInfo) {
-        const wk = Math.floor(wInfo.week);
-        if (!weekMap[wk]) weekMap[wk] = [];
-        weekMap[wk].push(w.value);
-      }
+    labels = weights.map(w => w.date);
+    values = weights.map(w => Number(w.value));
+    weights.forEach(w => {
+      const info = getRecordWeekInfo(w.date, dueDate);
+      if (guide && info) {
+        const rec = getRecommendedGainAtWeek(guide, info.week);
+        minLine.push(pre+rec.min); maxLine.push(pre+rec.max);
+        const status = evaluateWeight(Number(w.value)-pre,rec.min,rec.max);
+        pointColors.push(status === 'high' ? '#E8A0A0' : status === 'low' ? '#A0C0E0' : '#9BB8D4');
+      } else { minLine.push(null);maxLine.push(null);pointColors.push('#9BB8D4'); }
     });
-    const weeks = Object.keys(weekMap).map(Number).sort((a,b) => a-b);
-    labels = weeks.map(wk => '孕' + wk + '周');
-    values = weeks.map(wk => weekMap[wk].reduce((s,v) => s+v, 0) / weekMap[wk].length);
-    if (guide && dueDate) {
-      minLine = weeks.map(wk => pre + getRecommendedGainAtWeek(guide, wk).min);
-      maxLine = weeks.map(wk => pre + getRecommendedGainAtWeek(guide, wk).max);
-      pointColors = weeks.map(wk => {
-        const rec = getRecommendedGainAtWeek(guide, wk);
-        const avg = weekMap[wk].reduce((s,v) => s+v, 0) / weekMap[wk].length;
-        const status = evaluateWeight(avg - pre, rec.min, rec.max);
-        return status === 'high' ? '#E8A0A0' : (status === 'low' ? '#A0C0E0' : '#9BB8D4');
-      });
-      pointRadius = weeks.map(() => 6);
-    } else {
-      minLine = []; maxLine = []; pointColors = weeks.map(() => '#9BB8D4'); pointRadius = weeks.map(() => 4);
-    }
+  } else {
+    const weekMap={};
+    weights.forEach(w => { const info=getRecordWeekInfo(w.date,dueDate); if (!info) return;
+      const wk=Math.floor(info.week); (weekMap[wk] ||= []).push(Number(w.value)); });
+    const weeks=Object.keys(weekMap).map(Number).sort((a,b)=>a-b);
+    labels=weeks.map(w=>'孕'+w+'周');
+    values=weeks.map(w=>weekMap[w].reduce((a,b)=>a+b,0)/weekMap[w].length);
+    weeks.forEach((wk,i)=>{
+      if (guide) {
+        const rec=getRecommendedGainAtWeek(guide,wk);
+        minLine.push(pre+rec.min);maxLine.push(pre+rec.max);
+        const status=evaluateWeight(values[i]-pre,rec.min,rec.max);
+        pointColors.push(status==='high'?'#E8A0A0':status==='low'?'#A0C0E0':'#9BB8D4');
+      } else { minLine.push(null);maxLine.push(null);pointColors.push('#9BB8D4'); }
+    });
   }
-
-  const datasets = [
-    { label: '推荐下限', data: minLine, borderColor: '#9BB89B', borderDash: [5,5], borderWidth: 2, pointRadius: 0, fill: false, tension: 0.3 },
-    { label: '推荐上限', data: maxLine, borderColor: '#C4A0A0', borderDash: [5,5], borderWidth: 2, pointRadius: 0, fill: '-1', backgroundColor: 'rgba(155,184,155,0.08)', tension: 0.3 },
-    { label: '体重', data: values, borderColor: '#9BB8D4', backgroundColor: 'rgba(155,184,212,0.15)', borderWidth: 2.5, fill: false, tension: 0.4, pointRadius: pointRadius, pointBackgroundColor: pointColors, pointBorderColor: pointColors, pointHoverRadius: 7 }
+  const range=rangeSelect ? rangeSelect.value : '20';
+  if (range !== 'all') {
+    const n=parseInt(range,10);
+    labels=labels.slice(-n);values=values.slice(-n);minLine=minLine.slice(-n);
+    maxLine=maxLine.slice(-n);pointColors=pointColors.slice(-n);
+  }
+  inner.style.width=Math.max(scroller.clientWidth||320,labels.length*(weightViewMode==='day'?52:65)+60)+'px';
+  const datasets=[
+    {label:'推荐下限',data:minLine,borderColor:'#9BB89B',borderDash:[5,5],borderWidth:2,pointRadius:0,fill:false,tension:.3},
+    {label:'推荐上限',data:maxLine,borderColor:'#C4A0A0',borderDash:[5,5],borderWidth:2,pointRadius:0,fill:'-1',backgroundColor:'rgba(155,184,155,0.08)',tension:.3},
+    {label:'体重',data:values,borderColor:'#9BB8D4',backgroundColor:'rgba(155,184,212,0.15)',borderWidth:2,fill:false,tension:.3,pointRadius:2.8,pointHoverRadius:5,pointHitRadius:12,pointBackgroundColor:pointColors,pointBorderColor:pointColors}
   ];
-
-  window.weightChartInstance = new Chart(ctx, {
-    type: 'line', data: { labels: labels, datasets: datasets },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
-      scales: { y: { grid: { color: '#f0f0f0' } }, x: { grid: { display: false } } }
-    }
-  });
+  window.weightChartInstance=new Chart(canvas,{type:'line',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false}},scales:{y:{grid:{color:'#f0f0f0'}},x:{grid:{display:false},ticks:{autoSkip:false,maxRotation:45,minRotation:0,font:{size:10}}}}}});
+  scroller.scrollLeft=scroller.scrollWidth;
 }
-
 document.getElementById('weightForm').addEventListener('submit', function(e) {
   e.preventDefault();
   const data = getData();
@@ -2838,74 +2825,100 @@ function renderHabitChart() {
 
 // ==================== 孕期日记 ====================
 let diaryImages = [];
-function refreshDiary() {
-  const data = getData();
-  const list = document.getElementById('diaryList');
-  const search = document.getElementById('diarySearch')?.value || '';
-  const from = document.getElementById('diaryFrom')?.value;
-  const to = document.getElementById('diaryTo')?.value;
-  let filtered = [...data.diaries].sort((a,b) => b.date.localeCompare(a.date));
-  if (search) filtered = filtered.filter(d => d.content.includes(search) || (d.body && d.body.includes(search)));
-  if (from) filtered = filtered.filter(d => d.date >= from);
-  if (to) filtered = filtered.filter(d => d.date <= to);
-  list.innerHTML = filtered.length ? filtered.map(d =>
-    '<div class="diary-card" onclick="viewDiary(' + d.id + ')">' +
-      '<div class="diary-header">' +
-        '<div><strong>' + d.date + '</strong> <span class="week-badge"><span class="num">' + getWeekNumber(d.date, data.settings.dueDate) + '</span></span></div>' +
-        '<span class="diary-mood">' + moodEmoji(d.mood) + '</span>' +
-      '</div>' +
-      '<div class="diary-content">' + d.content + '</div>' +
-      (d.body ? '<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">感受: ' + d.body + '</div>' : '') +
-      (d.images && d.images.length ? '<div style="margin-top:10px;display:flex;gap:6px;">' + d.images.map(img => '<img src="' + img + '" style="width:60px;height:60px;object-fit:cover;border-radius:6px;">').join('') + '</div>' : '') +
-    '</div>'
-  ).join('') : '<div class="empty-state"><div class="empty-state-icon">📔</div><div>还没有日记，写下第一篇吧</div></div>';
-  document.querySelectorAll('#moodOptions .mood-option').forEach(el => {
-    el.addEventListener('click', function() {
-      document.querySelectorAll('#moodOptions .mood-option').forEach(o => o.classList.remove('selected'));
-      this.classList.add('selected');
-      document.getElementById('dMood').value = this.dataset.mood;
-    });
+let editingDiaryId = null;
+function escapeDiaryHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function renderDiaryImages() {
+  const container=document.getElementById('uploadedImages');
+  container.innerHTML='';
+  diaryImages.forEach((src,index)=>{
+    const wrapper=document.createElement('div');
+    wrapper.style.cssText='position:relative;display:inline-block';
+    const img=document.createElement('img'); img.src=src;img.className='uploaded-image';
+    const btn=document.createElement('button');btn.type='button';btn.textContent='×';btn.setAttribute('aria-label','删除图片');
+    btn.style.cssText='position:absolute;top:0;right:0;width:24px;height:24px;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:18px;cursor:pointer';
+    btn.addEventListener('click',()=>{diaryImages.splice(index,1);renderDiaryImages();});
+    wrapper.append(img,btn);container.appendChild(wrapper);
   });
+}
+function refreshDiary() {
+  const data=getData();const list=document.getElementById('diaryList');
+  const search=document.getElementById('diarySearch')?.value||'';
+  const from=document.getElementById('diaryFrom')?.value;
+  const to=document.getElementById('diaryTo')?.value;
+  let filtered=[...data.diaries].sort((a,b)=>b.date.localeCompare(a.date));
+  if(search)filtered=filtered.filter(d=>(d.content||'').includes(search)||(d.body||'').includes(search));
+  if(from)filtered=filtered.filter(d=>d.date>=from);
+  if(to)filtered=filtered.filter(d=>d.date<=to);
+  list.innerHTML=filtered.length?filtered.map(d=>
+    '<div class="diary-card">'+
+    '<div class="diary-header"><div><strong>'+escapeDiaryHtml(d.date)+'</strong> <span class="week-badge"><span class="num">'+getWeekNumber(d.date,data.settings.dueDate)+'</span></span></div><span class="diary-mood">'+moodEmoji(d.mood)+'</span></div>'+
+    '<div class="diary-content">'+escapeDiaryHtml(d.content)+'</div>'+
+    (d.body?'<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">感受: '+escapeDiaryHtml(d.body)+'</div>':'')+
+    (d.images&&d.images.length?'<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">'+d.images.map(img=>'<img src="'+escapeDiaryHtml(img)+'" style="width:60px;height:60px;object-fit:cover;border-radius:6px">').join('')+'</div>':'')+
+    '<div class="diary-edit-actions"><button type="button" class="btn btn-sm btn-secondary" data-diary-edit="'+escapeDiaryHtml(d.id)+'">✏️ 编辑</button></div></div>'
+  ).join(''):'<div class="empty-state"><div class="empty-state-icon">📔</div><div>还没有日记，写下第一篇吧</div></div>';
+  list.querySelectorAll('[data-diary-edit]').forEach(btn=>btn.addEventListener('click',()=>editDiary(btn.dataset.diaryEdit)));
 }
 function moodEmoji(mood) {
-  const map = { happy: '😊', excited: '🥰', calm: '😌', tired: '😴', worried: '😟', sad: '😢', angry: '😠', sick: '🤢' };
-  return map[mood] || '😐';
+  const map={happy:'😊',excited:'🥰',calm:'😌',tired:'😴',worried:'😟',sad:'😢',angry:'😠',sick:'🤢'};
+  return map[mood]||'😐';
 }
 function handleImageUpload(input) {
-  diaryImages = [];
-  const container = document.getElementById('uploadedImages');
-  container.innerHTML = '';
-  Array.from(input.files).forEach(file => {
-    const reader = new FileReader();
-    reader.onload = e => {
-      diaryImages.push(e.target.result);
-      const img = document.createElement('img');
-      img.src = e.target.result; img.className = 'uploaded-image'; img.style = 'width:80px;height:80px;object-fit:cover;border-radius:8px;';
-      container.appendChild(img);
-    };
+  const files=Array.from(input.files||[]);
+  files.forEach(file=>{
+    const reader=new FileReader();
+    reader.onload=e=>{diaryImages.push(e.target.result);renderDiaryImages();};
     reader.readAsDataURL(file);
   });
+  input.value='';
 }
-document.getElementById('diaryForm').addEventListener('submit', function(e) {
-  e.preventDefault();
-  const data = getData();
-  data.diaries.push({
-    id: Date.now(),
-    date: document.getElementById('dDate').value,
-    mood: document.getElementById('dMood').value || 'happy',
-    body: document.getElementById('dBody').value,
-    content: document.getElementById('dContent').value,
-    images: diaryImages.slice()
-  });
-  saveData(data);
-  diaryImages = [];
-  document.getElementById('uploadedImages').innerHTML = '';
-  this.reset();
-  refreshDiary();
+function editDiary(id) {
+  const diary=getData().diaries.find(d=>String(d.id)===String(id));
+  if(!diary){alert('未找到这篇日记');return;}
+  editingDiaryId=diary.id;
+  document.getElementById('dDate').value=diary.date||'';
+  document.getElementById('dMood').value=diary.mood||'happy';
+  document.getElementById('dBody').value=diary.body||'';
+  document.getElementById('dContent').value=diary.content||'';
+  diaryImages=Array.isArray(diary.images)?[...diary.images]:[];
+  renderDiaryImages();
+  document.querySelectorAll('#moodOptions .mood-option').forEach(el=>el.classList.toggle('selected',el.dataset.mood===(diary.mood||'happy')));
+  document.getElementById('diaryFormTitle').textContent='编辑日记';
+  document.getElementById('diarySubmitBtn').textContent='保存修改';
+  document.getElementById('diaryCancelEditBtn').style.display='inline-flex';
+  switchPage('diary');
+  document.getElementById('diaryForm').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function cancelEditDiary() {
+  editingDiaryId=null;diaryImages=[];
+  document.getElementById('diaryForm').reset();
+  document.getElementById('dDate').value=formatDate(new Date());
+  document.querySelectorAll('#moodOptions .mood-option').forEach(el=>el.classList.remove('selected'));
+  renderDiaryImages();
+  document.getElementById('diaryFormTitle').textContent='写新日记';
+  document.getElementById('diarySubmitBtn').textContent='保存日记';
+  document.getElementById('diaryCancelEditBtn').style.display='none';
+}
+document.querySelectorAll('#moodOptions .mood-option').forEach(el=>el.addEventListener('click',function(){
+  document.querySelectorAll('#moodOptions .mood-option').forEach(o=>o.classList.remove('selected'));
+  this.classList.add('selected');document.getElementById('dMood').value=this.dataset.mood;
+}));
+document.getElementById('diaryForm').addEventListener('submit',function(e){
+  e.preventDefault();const data=getData();
+  const values={date:document.getElementById('dDate').value,mood:document.getElementById('dMood').value||'happy',body:document.getElementById('dBody').value,content:document.getElementById('dContent').value,images:[...diaryImages]};
+  if(editingDiaryId!==null){
+    const idx=data.diaries.findIndex(d=>String(d.id)===String(editingDiaryId));
+    if(idx<0){alert('原日记不存在，无法保存修改');return;}
+    data.diaries[idx]={...data.diaries[idx],...values};
+  }else{data.diaries.push({id:Date.now(),...values});}
+  try{saveData(data);}catch(err){console.error(err);alert('保存失败，请检查存储空间');return;}
+  cancelEditDiary();refreshDiary();
+  if(typeof refreshCalendar==='function')refreshCalendar();
 });
-function searchDiary() { refreshDiary(); }
-function viewDiary(id) {}
-
+function searchDiary(){refreshDiary();}
+function viewDiary(id){editDiary(id);}
 
 // ==================== 日历 ====================
 
